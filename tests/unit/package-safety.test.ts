@@ -21,6 +21,20 @@ describe('Package and starter safety', () => {
       .rejects.toMatchObject({ code: 'COMMAND_FAILED' });
   });
 
+  it('requires a populated inventory when every filtered post-check is blank', async () => {
+    const client = new MockDeviceClient();
+    const exec = client.exec.bind(client);
+    let changed = false;
+    client.exec = async args => {
+      const result = await exec(args);
+      if (changed) return { ...result, stdout: '' };
+      changed = args.includes('uninstall');
+      return result;
+    };
+    await expect(executeVerifiedPackageAction(client, 'uninstall_user', 'org.mozilla.firefox', 0))
+      .rejects.toThrow('Incomplete package inventory');
+  });
+
   it('does not silently query user 0 for inaccessible profiles', async () => {
     const client = new MockDeviceClient();
     const exec = client.exec.bind(client);

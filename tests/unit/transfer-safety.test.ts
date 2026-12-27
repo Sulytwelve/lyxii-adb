@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockDeviceClient } from '../../src/adb/mock-client';
-import { downloadEntriesToDirectory, downloadSingleFile, uploadItemsToDevice } from '../../src/adb/services/files';
+import { copyOrMoveEntries, downloadEntriesToDirectory, downloadSingleFile, uploadItemsToDevice } from '../../src/adb/services/files';
 import { isProtectedStorageRoot, normalizeDevicePath, validateEntryName } from '../../src/adb/shell-escape';
 
 const upload = (client: MockDeviceClient, signal: AbortSignal, relativePath = 'sample-note.txt') =>
@@ -69,5 +69,60 @@ describe('Transfer boundaries', () => {
       async () => ({ action: 'skip', applyToAll: false }));
     expect(result).toEqual({ downloadedFiles: 0, skipped: 1 });
     expect(createWritable).not.toHaveBeenCalled();
+  });
+  it('rejects silent no-clobber skips and linked subtrees', async () => {
+    const client = new MockDeviceClient();
+    const [entry] = await client.listDir('/sdcard/Download');
+    vi.spyOn(client, 'exec').mockResolvedValue({ stdout: '', stderr: '', exitCode: 0,
+      commandPreview: '', protocol: 'shell-v2' });
+    await expect(copyOrMoveEntries(client, 'move', [entry!.path], '/sdcard/Documents'))
+      .rejects.toThrow('confirmed');
+    const dir = await client.stat('/sdcard/Download');
+    vi.spyOn(client, 'listDir').mockResolvedValue([{ ...entry!, type: 'symlink' }]);
+    await expect(downloadEntriesToDirectory(client, [dir!], {} as FileSystemDirectoryHandle,
+      { onProgress: vi.fn(), signal: new AbortController().signal })).rejects.toThrow('links');
+  });
+
+  it('stops a growing stream before excess bytes reach the local file', async () => {
+    const client = new MockDeviceClient();
+    const [entry] = await client.listDir('/sdcard/Download');
+    const sink = { write: vi.fn(), close: vi.fn(), abort: vi.fn() };
+    const handle = { createWritable: async () => sink } as unknown as FileSystemFileHandle;
+    vi.spyOn(client, 'readFileStream').mockResolvedValue(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(entry!.size + 1)); },
+    }));
+    await expect(downloadSingleFile(client, entry!, handle,
+      { onProgress: vi.fn(), signal: new AbortController().signal })).rejects.toThrow('size');
+    expect(sink.write).not.toHaveBeenCalled();
+    expect(sink.abort).toHaveBeenCalledOnce();
+  });
+  it('streams beyond the fallback limit with bounded reads and backpressure', async () => {
+    const client = new MockDeviceClient();
+    const [entry] = await client.listDir('/sdcard/Download');
+    const bytes = 1024 * 1024;
+    const source = new Uint8Array(bytes);
+    const large = { ...entry!, size: 160 * bytes };
+    let produced = 0;
+    let written = 0;
+    vi.spyOn(client, 'stat').mockImplementation(async path => path === large.path ? large
+      : { ...large, path, name: 'Download', type: 'directory' });
+    vi.spyOn(client, 'readFileStream').mockResolvedValue(new ReadableStream({
+      pull(controller) {
+        if (produced === 160) return controller.close();
+        expect(produced - written).toBeLessThanOrEqual(1);
+        produced++;
+        controller.enqueue(source);
+      },
+    }));
+    const sink = {
+      async write(chunk: Uint8Array) { expect(chunk.byteLength).toBe(bytes); written++; },
+      close: vi.fn(), abort: vi.fn(),
+    };
+    const handle = { createWritable: async () => sink } as unknown as FileSystemFileHandle;
+    const progress = { onProgress: vi.fn(), signal: new AbortController().signal };
+    await expect(downloadSingleFile(client, large, null, progress)).rejects.toMatchObject({ code: 'STREAM_LIMIT_EXCEEDED' });
+    await downloadSingleFile(client, large, handle, progress);
+    expect(written).toBe(160);
+    expect(sink.close).toHaveBeenCalledOnce();
   });
 });

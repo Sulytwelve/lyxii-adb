@@ -226,6 +226,7 @@ export async function listDirectory(client: DeviceClient, dirPath: string): Prom
 // never descend through an arbitrary symlink for a write or recursive read.
 async function checkDirectory(client: DeviceClient, path: string, create = false, signal?: AbortSignal) {
   const dir = normalizeDevicePath(path);
+  if (dir.split('/').length > 130) throw new AdbAppError('INVALID_PATH', 'Directory nesting limit exceeded.');
   if (dir === '/' || dir === '/sdcard' || dir === '/storage/self/primary') return;
   await checkDirectory(client, parentDevicePath(dir), create, signal);
   signal?.throwIfAborted();
@@ -354,6 +355,7 @@ export async function copyOrMoveEntries(
 
   await checkDirectory(client, dest);
   const destination = storageIdentity(dest);
+  const targets = new Map<string, FileEntry>();
   for (const src of sources) {
     await checkDirectory(client, parentDevicePath(src));
     const source = storageIdentity(src);
@@ -364,19 +366,32 @@ export async function copyOrMoveEntries(
       throw new AdbAppError('INVALID_PATH', 'Cannot place a directory inside itself.');
     }
     const candidateDest = joinDevicePath(dest, baseNameDevicePath(src));
-    const collision = await client.stat(candidateDest);
-    if (collision) {
+    const entry = await client.stat(src);
+    if (!entry || (entry.type !== 'file' && entry.type !== 'directory')) {
+      throw new AdbAppError('INVALID_PATH', 'Only regular files and directories can be transferred.');
+    }
+    if (targets.has(candidateDest) || await client.stat(candidateDest)) {
       throw new AdbAppError(
         'ALREADY_EXISTS',
         `Destination already contains "${baseNameDevicePath(src)}".`,
       );
     }
+    targets.set(candidateDest, entry);
   }
 
   const argv =
     mode === 'copy' ? ['cp', '-R', '-n', '--', ...sources, dest] : ['mv', '-n', '--', ...sources, dest];
   const res = await client.exec(argv);
   checkCommand(res);
+  // -n can silently skip a destination created after the preflight.
+  for (const [target, original] of targets) {
+    const actual = await client.stat(target);
+    if (actual?.type !== original.type ||
+        (original.type === 'file' && actual.size !== original.size) ||
+        (mode === 'move' && await client.stat(original.path))) {
+      throw new AdbAppError('COMMAND_FAILED', 'Transfer could not be confirmed. Refresh the directory.');
+    }
+  }
 }
 
 export interface ConflictDecision {
@@ -458,7 +473,8 @@ export async function uploadItemsToDevice(
   const normalizedTargetDir = normalizeDevicePath(targetDir);
   progress.signal.throwIfAborted();
   for (const item of items) {
-    if (item.relativePath.split('/').some(part => !validateEntryName(part).valid)) {
+    const parts = item.relativePath.split('/');
+    if (parts.length > 129 || parts.some(part => !validateEntryName(part).valid)) {
       throw new AdbAppError('INVALID_PATH', 'Invalid upload path.');
     }
   }
@@ -561,6 +577,7 @@ export async function uploadItemsToDevice(
 
     // Sync SEND truncates the destination before the first chunk arrives.
     // Stage beside the target so a cancelled upload preserves the original.
+    await checkDirectory(client, currentDir, false, progress.signal);
     const temporary = joinDevicePath(currentDir, `.lyxii-${crypto.randomUUID()}.part`);
     progress.signal.throwIfAborted();
     if (await client.stat(temporary)) throw new AdbAppError('ALREADY_EXISTS', 'Temporary file exists.');
@@ -583,6 +600,7 @@ export async function uploadItemsToDevice(
         mtime: Math.floor(item.file.lastModified / 1000),
         signal: progress.signal,
       });
+      await checkDirectory(client, currentDir, false, progress.signal);
       const staged = await client.stat(temporary);
       const destination = await client.stat(finalTargetPath);
       if (staged?.type !== 'file' || staged.size !== item.file.size) {
@@ -599,7 +617,12 @@ export async function uploadItemsToDevice(
       }
     } catch (error) {
       if (!client.isDisconnected) {
-        await client.exec(['rm', '-f', '--', temporary]).catch(() => undefined);
+        try {
+          await checkDirectory(client, currentDir);
+          if ((await client.stat(temporary))?.type === 'file') {
+            await client.exec(['rm', '-f', '--', temporary]);
+          }
+        } catch { /* Leave a partial file if safe cleanup is no longer possible. */ }
       }
       throw error;
     }
@@ -653,12 +676,15 @@ async function expandRemoteEntries(
       return;
     }
     if (entry.type === 'directory') {
+      await checkDirectory(client, parentDevicePath(entry.path), false, signal);
       const current = await client.stat(entry.path);
       if (current?.type !== 'directory') throw new AdbAppError('INVALID_PATH', 'Directory changed.');
       const children = await client.listDir(entry.path);
       if (children.length === 0) nodes.push({ remotePath: entry.path, relativePath: [...prefix, entry.name], name: entry.name, size: 0, directory: true });
       for (const child of children) {
-        if (child.type === 'symlink' || child.type === 'other') continue;
+        if (child.type === 'symlink' || child.type === 'other') {
+          throw new AdbAppError('INVALID_PATH', 'The directory contains links or special files. Select regular files instead.');
+        }
         if (joinDevicePath(entry.path, child.name) !== child.path) {
           throw new AdbAppError('INVALID_PATH', 'Invalid directory entry.');
         }
@@ -696,6 +722,9 @@ async function streamToWritableFile(
       const { done, value } = await reader.read();
       signal.throwIfAborted();
       if (done) break;
+      if (value.byteLength > expectedSize - received) {
+        throw new AdbAppError('COMMAND_FAILED', 'File size changed during download.');
+      }
       await writable.write(new Uint8Array(value));
       received += value.byteLength;
       onBytes(value.byteLength);
@@ -750,7 +779,7 @@ async function downloadSmallFileViaBlob(
       }
       if (value && value.byteLength > 0) {
         transferred += value.byteLength;
-        if (transferred > MAX_MEMORY_DOWNLOAD_BYTES) {
+        if (transferred > entry.size || transferred > MAX_MEMORY_DOWNLOAD_BYTES) {
           await reader.cancel();
           throw new AdbAppError(
             'STREAM_LIMIT_EXCEEDED',
@@ -900,8 +929,9 @@ export async function downloadEntriesToDirectory(
         } while (await existingHandle(fileName));
       }
     }
+    await checkDirectory(client, parentDevicePath(node.remotePath), false, progress.signal);
     const current = await client.stat(node.remotePath);
-    if (current?.type !== 'file' || current.size !== node.size) {
+    if (current?.type !== 'file' || current.size !== node.size || !Number.isSafeInteger(node.size) || node.size < 0) {
       throw new AdbAppError('INVALID_PATH', 'Remote file changed during download.');
     }
     progress.signal.throwIfAborted();
@@ -971,7 +1001,7 @@ export async function readImagePreviewBlob(
       }
       if (value && value.byteLength > 0) {
         total += value.byteLength;
-        if (total > MAX_IMAGE_PREVIEW_BYTES) {
+        if (total > entry.size || total > MAX_IMAGE_PREVIEW_BYTES) {
           await reader.cancel();
           throw new AdbAppError('STREAM_LIMIT_EXCEEDED', 'Image preview size limit exceeded.');
         }

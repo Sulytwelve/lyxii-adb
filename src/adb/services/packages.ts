@@ -245,8 +245,24 @@ export async function executeVerifiedPackageAction(
   if (!allowed) {
     throw new AdbAppError('COMMAND_FAILED', 'Package state changed. Refresh before confirming again.');
   }
+  if (action === 'restore_existing') {
+    const system = checkedList(await client.exec([
+      'pm', 'list', 'packages', '-s', '-u', '--user', String(userId), packageName,
+    ]));
+    if (!system.has(packageName)) {
+      throw new AdbAppError('COMMAND_FAILED', 'Cannot confirm a restorable system package.');
+    }
+  }
   const shellResult = await client.exec(argv);
   const stateAfter = await queryExactPackageStateForUser(client, packageName, userId);
+  // A broken shell may return blank output even with a successful exit code.
+  // Verify absence against a populated inventory before reporting removal.
+  if (action === 'uninstall_user' && stateAfter === 'not_installed') {
+    const inventory = await listPackageInventory(client, userId);
+    if (inventory.byName.has(packageName)) {
+      throw new AdbAppError('COMMAND_FAILED', 'Package removal could not be confirmed.');
+    }
+  }
   const verifiedSuccess = (shellResult.exitCode === 0 || shellResult.exitCode === null)
     && !shellResult.stderr.trim() && !/failure|error|exception|denied/i.test(shellResult.stdout)
     && (action !== 'uninstall_user' || /^Success\s*$/m.test(shellResult.stdout))

@@ -458,7 +458,7 @@ export function FileManagerPage() {
   };
 
   const submitRename = async () => {
-    if (!client || !renameTarget) return;
+    if (!client || busyMutation || !renameTarget) return;
     const trimmed = renameDraft.trim();
     if (!validateEntryName(trimmed).valid) {
       showSnackbar(t.files.invalidNameError, 'error');
@@ -478,7 +478,7 @@ export function FileManagerPage() {
   };
 
   const submitDelete = async () => {
-    if (!client || !deleteTargets || deleteTargets.length === 0) return;
+    if (!client || busyMutation || !deleteTargets || deleteTargets.length === 0) return;
     setBusyMutation(true);
     try {
       await deleteEntries(
@@ -495,7 +495,7 @@ export function FileManagerPage() {
   };
 
   const submitPaste = async () => {
-    if (!client || !clipboard || clipboard.entries.length === 0) return;
+    if (!client || busyMutation || !clipboard || clipboard.entries.length === 0) return;
     setBusyMutation(true);
     try {
       await copyOrMoveEntries(
