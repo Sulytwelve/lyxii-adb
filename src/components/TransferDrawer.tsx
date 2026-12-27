@@ -1,0 +1,180 @@
+import { useI18n } from '../i18n';
+import { useTransfers } from '../state/transfer-context';
+import { formatBytes, formatEta, formatSpeed } from '../utils/format';
+import { Button, IconButton } from './Button';
+import { Icon } from './Icon';
+import { LinearProgress } from './Progress';
+
+export function TransferDrawer() {
+  const { locale, t, fmt } = useI18n();
+  const { tasks, drawerOpen, setDrawerOpen, cancelTransfer, retryTransfer, clearFinished } =
+    useTransfers();
+
+  if (!drawerOpen) {
+    return null;
+  }
+
+  const hasFinished = tasks.some(
+    (task) =>
+      task.status === 'completed' || task.status === 'failed' || task.status === 'cancelled',
+  );
+
+  return (
+    <aside className="transfer-drawer" aria-label={t.transfers.title} data-testid="transfer-drawer">
+      <div className="transfer-drawer__header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Icon name="swap_vert" size={20} />
+          <h2 className="md-title-medium">{t.transfers.title}</h2>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+          {hasFinished ? (
+            <Button variant="text" size="sm" onClick={clearFinished}>
+              {t.transfers.clearFinished}
+            </Button>
+          ) : null}
+          <IconButton
+            icon="close"
+            label={t.common.close}
+            size={18}
+            onClick={() => setDrawerOpen(false)}
+          />
+        </div>
+      </div>
+
+      <div className="transfer-drawer__list">
+        {tasks.length === 0 ? (
+          <div className="md-body-small" style={{ padding: '24px 12px', textAlign: 'center' }}>
+            {t.transfers.empty}
+          </div>
+        ) : (
+          tasks.map((task) => {
+            const pct =
+              task.totalBytes > 0
+                ? Math.min(100, (task.transferredBytes / task.totalBytes) * 100)
+                : task.status === 'completed'
+                  ? 100
+                  : null;
+
+            const statusLabel =
+              task.status === 'running'
+                ? task.direction === 'upload'
+                  ? t.transfers.uploading
+                  : t.transfers.downloading
+                : task.status === 'completed'
+                  ? t.transfers.completed
+                  : task.status === 'failed'
+                    ? t.transfers.failed
+                    : task.status === 'cancelled'
+                      ? t.transfers.cancelled
+                      : t.transfers.queued;
+
+            const chipTone =
+              task.status === 'completed'
+                ? 'chip--success'
+                : task.status === 'failed'
+                  ? 'chip--error'
+                  : task.status === 'running'
+                    ? 'chip--primary'
+                    : 'chip--neutral';
+
+            return (
+              <div key={task.id} className="transfer-item">
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
+                    <Icon
+                      name={task.direction === 'upload' ? 'upload' : 'download'}
+                      size={18}
+                    />
+                    <span
+                      className="md-title-small"
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                      }}
+                      title={task.label}
+                    >
+                      {task.label}
+                    </span>
+                  </div>
+                  <span className={`chip ${chipTone}`}>{statusLabel}</span>
+                </div>
+
+                <div className="md-body-small mono" style={{ wordBreak: 'break-all' }}>
+                  {task.destination}
+                </div>
+
+                {task.status === 'running' ? (
+                  <LinearProgress value={pct} ariaLabel={task.label} />
+                ) : null}
+
+                <div
+                  className="md-body-small tabular"
+                  style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    justifyContent: 'space-between',
+                    gap: '6px',
+                  }}
+                >
+                  <span>
+                    {fmt(t.transfers.filesProgress, {
+                      done: task.completedFiles,
+                      total: task.totalFiles,
+                    })}
+                    {' · '}
+                    {formatBytes(task.transferredBytes)} / {formatBytes(task.totalBytes)}
+                  </span>
+                  {task.status === 'running' ? (
+                    <span>
+                      {formatSpeed(task.speedBytesPerSec)} · {t.transfers.etaLabel}{' '}
+                      {formatEta(task.etaSeconds, locale)}
+                    </span>
+                  ) : null}
+                </div>
+
+                {task.errorMessage ? (
+                  <div className="notice-banner notice-banner--error" style={{ padding: '8px 10px' }}>
+                    <span className="md-body-small" style={{ color: 'inherit' }}>
+                      {task.errorMessage}
+                    </span>
+                  </div>
+                ) : null}
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  {task.status === 'running' ? (
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      icon="cancel"
+                      onClick={() => cancelTransfer(task.id)}
+                    >
+                      {t.transfers.cancelTask}
+                    </Button>
+                  ) : null}
+                  {(task.status === 'failed' || task.status === 'cancelled') && task.canRetry ? (
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="refresh"
+                      onClick={() => retryTransfer(task.id)}
+                    >
+                      {t.transfers.retryTask}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </aside>
+  );
+}

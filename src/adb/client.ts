@@ -1,0 +1,675 @@
+import {
+  Adb,
+  AdbDaemonTransport,
+  AdbPublicKeyAuthenticator,
+  AdbSignatureAuthenticator,
+  LinuxFileType,
+  type AdbAuthenticator,
+  type AdbCredentialStore,
+  type AdbSyncEntry,
+} from '@yume-chan/adb';
+import {
+  AdbDaemonWebUsbDeviceManager,
+  type AdbDaemonWebUsbDevice,
+} from '@yume-chan/adb-daemon-webusb';
+import { ReadableStream as TangoReadableStream } from '@yume-chan/stream-extra';
+import { AdbAppError, normalizeAdbError } from './errors';
+import { buildShellCommand, joinDevicePath, normalizeDevicePath, sanitizeUntrustedText } from './shell-escape';
+import type {
+  DeviceClient,
+  DeviceTransportInfo,
+  FileEntry,
+  FileEntryType,
+  KeyPersistenceMode,
+  ShellResult,
+  SyncWriteRequest,
+} from './types';
+
+export interface WebUsbCapability {
+  supported: boolean;
+  secureContext: boolean;
+  reason: 'ok' | 'insecure-context' | 'no-webusb';
+}
+
+export function checkWebUsbCapability(): WebUsbCapability {
+  if (typeof window === 'undefined') {
+    return { supported: false, secureContext: false, reason: 'no-webusb' };
+  }
+  if (!window.isSecureContext) {
+    return { supported: false, secureContext: false, reason: 'insecure-context' };
+  }
+  if (!AdbDaemonWebUsbDeviceManager.BROWSER) {
+    return { supported: false, secureContext: true, reason: 'no-webusb' };
+  }
+  return { supported: true, secureContext: true, reason: 'ok' };
+}
+
+function mapLinuxFileType(type: LinuxFileType): FileEntryType {
+  switch (type) {
+    case LinuxFileType.Directory:
+      return 'directory';
+    case LinuxFileType.File:
+      return 'file';
+    case LinuxFileType.Link:
+      return 'symlink';
+    default:
+      return 'other';
+  }
+}
+
+function mapSyncEntry(dirPath: string, entry: AdbSyncEntry): FileEntry {
+  return {
+    name: sanitizeUntrustedText(entry.name),
+    path: joinDevicePath(dirPath, entry.name),
+    type: mapLinuxFileType(entry.type),
+    size: Number(entry.size),
+    mtime: Number(entry.mtime),
+    permission: entry.permission,
+  };
+}
+
+function createSessionId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `session-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+/**
+ * Bridges a native browser ReadableStream<Uint8Array> into Tango's stream-extra ReadableStream
+ * with AbortSignal cancellation propagation.
+ */
+function toTangoReadableStream(
+  source: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+): TangoReadableStream<Uint8Array> {
+  const reader = source.getReader();
+  const onAbort = () => {
+    void reader.cancel(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+  };
+  if (signal) {
+    if (signal.aborted) {
+      onAbort();
+    } else {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  }
+
+  return new TangoReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (signal?.aborted) {
+        controller.error(new AdbAppError('ABORTED', 'Upload cancelled.'));
+        return;
+      }
+      const { done, value } = await reader.read();
+      if (done) {
+        signal?.removeEventListener('abort', onAbort);
+        controller.close();
+      } else if (value) {
+        controller.enqueue(value);
+      }
+    },
+    async cancel(reason) {
+      signal?.removeEventListener('abort', onAbort);
+      await reader.cancel(reason);
+    },
+  });
+}
+
+export class TangoAdbDeviceClient implements DeviceClient {
+  readonly transportInfo: DeviceTransportInfo;
+  private readonly adb: Adb;
+  private readonly usbDevice: AdbDaemonWebUsbDevice;
+  private readonly disconnectListeners = new Set<() => void>();
+  private readonly sessionAbort = new AbortController();
+  private disconnectedFlag = false;
+  private usbDisconnectHandler: ((event: USBConnectionEvent) => void) | null = null;
+
+  private constructor(
+    adb: Adb,
+    usbDevice: AdbDaemonWebUsbDevice,
+    transportInfo: DeviceTransportInfo,
+  ) {
+    this.adb = adb;
+    this.usbDevice = usbDevice;
+    this.transportInfo = transportInfo;
+
+    void this.adb.disconnected.then(() => {
+      this.handleUnexpectedDisconnect();
+    });
+
+    if (typeof navigator !== 'undefined' && 'usb' in navigator) {
+      this.usbDisconnectHandler = (event: USBConnectionEvent) => {
+        if (event.device === this.usbDevice.raw) {
+          this.handleUnexpectedDisconnect();
+        }
+      };
+      navigator.usb.addEventListener('disconnect', this.usbDisconnectHandler);
+    }
+  }
+
+  static async connectWithPicker(options: {
+    credentialStore: AdbCredentialStore;
+    keyMode: KeyPersistenceMode;
+    onSelecting?: () => void;
+    onConnecting?: () => void;
+    onAuthorizing?: () => void;
+  }): Promise<TangoAdbDeviceClient> {
+    const capability = checkWebUsbCapability();
+    if (!capability.supported) {
+      throw new AdbAppError(
+        capability.reason === 'insecure-context' ? 'INSECURE_CONTEXT' : 'WEBUSB_UNSUPPORTED',
+        capability.reason === 'insecure-context'
+          ? 'WebUSB requires HTTPS or localhost.'
+          : 'This browser does not support WebUSB.',
+      );
+    }
+
+    const manager = AdbDaemonWebUsbDeviceManager.BROWSER!;
+    options.onSelecting?.();
+
+    let device: AdbDaemonWebUsbDevice | undefined;
+    try {
+      device = await manager.requestDevice();
+    } catch (error) {
+      throw normalizeAdbError(error);
+    }
+
+    if (!device) {
+      throw new AdbAppError('USER_CANCELLED', 'No USB device selected.');
+    }
+
+    return TangoAdbDeviceClient.authenticateDevice(device, options);
+  }
+
+  private static async authenticateDevice(
+    device: AdbDaemonWebUsbDevice,
+    options: {
+      credentialStore: AdbCredentialStore;
+      keyMode: KeyPersistenceMode;
+      onConnecting?: () => void;
+      onAuthorizing?: () => void;
+    },
+  ): Promise<TangoAdbDeviceClient> {
+    options.onConnecting?.();
+
+    let connection;
+    try {
+      connection = await device.connect();
+    } catch (error) {
+      throw normalizeAdbError(error);
+    }
+
+    const notifyingPublicKeyAuth: AdbAuthenticator = async function* (
+      store,
+      getNextRequest,
+    ) {
+      for await (const packet of AdbPublicKeyAuthenticator(store, getNextRequest)) {
+        options.onAuthorizing?.();
+        yield packet;
+      }
+    };
+
+    try {
+      const transport = await AdbDaemonTransport.authenticate({
+        serial: device.serial,
+        connection,
+        credentialStore: options.credentialStore,
+        authenticators: [AdbSignatureAuthenticator, notifyingPublicKeyAuth],
+      });
+
+      const adb = new Adb(transport);
+      const raw = device.raw;
+      const transportInfo: DeviceTransportInfo = {
+        sessionId: createSessionId(),
+        serial: device.serial,
+        usbProductName: raw.productName ? sanitizeUntrustedText(raw.productName) : null,
+        usbManufacturerName: raw.manufacturerName
+          ? sanitizeUntrustedText(raw.manufacturerName)
+          : null,
+        vendorId: typeof raw.vendorId === 'number' ? raw.vendorId : null,
+        productId: typeof raw.productId === 'number' ? raw.productId : null,
+        protocolVersion: transport.protocolVersion,
+        maxPayloadSize: transport.maxPayloadSize,
+        features: [...adb.deviceFeatures],
+        keyMode: options.keyMode,
+        connectedAt: Date.now(),
+      };
+
+      return new TangoAdbDeviceClient(adb, device, transportInfo);
+    } catch (error) {
+      try {
+        await connection.writable.close();
+      } catch {
+        // Ignore cleanup errors
+      }
+      try {
+        await connection.readable.cancel();
+      } catch {
+        // Ignore cleanup errors
+      }
+      throw normalizeAdbError(error);
+    }
+  }
+
+  get isDisconnected(): boolean {
+    return this.disconnectedFlag;
+  }
+
+  private assertActive(): void {
+    if (this.disconnectedFlag) {
+      throw new AdbAppError('DISCONNECTED', 'Device is disconnected.');
+    }
+  }
+
+  private handleUnexpectedDisconnect(): void {
+    if (this.disconnectedFlag) {
+      return;
+    }
+    this.disconnectedFlag = true;
+    this.detachUsbListener();
+    this.sessionAbort.abort(new AdbAppError('DISCONNECTED', 'USB device disconnected.'));
+    for (const listener of this.disconnectListeners) {
+      listener();
+    }
+  }
+
+  private detachUsbListener(): void {
+    if (this.usbDisconnectHandler && typeof navigator !== 'undefined' && 'usb' in navigator) {
+      navigator.usb.removeEventListener('disconnect', this.usbDisconnectHandler);
+      this.usbDisconnectHandler = null;
+    }
+  }
+
+  onDisconnect(listener: () => void): () => void {
+    this.disconnectListeners.add(listener);
+    return () => this.disconnectListeners.delete(listener);
+  }
+
+  async getProp(key: string): Promise<string> {
+    this.assertActive();
+    try {
+      const value = await this.adb.getProp(key);
+      return sanitizeUntrustedText(value.trim());
+    } catch (error) {
+      throw normalizeAdbError(error);
+    }
+  }
+
+  async exec(
+    argv: readonly string[],
+    options?: { signal?: AbortSignal },
+  ): Promise<ShellResult> {
+    this.assertActive();
+    const commandString = buildShellCommand(argv);
+    const mergedSignal = options?.signal
+      ? AbortSignal.any([this.sessionAbort.signal, options.signal])
+      : this.sessionAbort.signal;
+
+    if (mergedSignal.aborted) {
+      throw new AdbAppError('ABORTED', 'Command cancelled.');
+    }
+
+    try {
+      const shellProto = this.adb.subprocess.shellProtocol;
+      if (shellProto && shellProto.isSupported) {
+        const proc = await shellProto.spawn(commandString);
+        const onAbort = () => {
+          void proc.kill();
+        };
+        mergedSignal.addEventListener('abort', onAbort, { once: true });
+
+        try {
+          const [stdoutBytes, stderrBytes, exitCode] = await Promise.all([
+            collectTangoStream(proc.stdout),
+            collectTangoStream(proc.stderr),
+            proc.exited,
+          ]);
+          const decoder = new TextDecoder('utf-8', { fatal: false });
+          return {
+            stdout: decoder.decode(stdoutBytes),
+            stderr: decoder.decode(stderrBytes),
+            exitCode,
+            protocol: 'shell-v2',
+            commandPreview: `adb shell ${commandString}`,
+          };
+        } finally {
+          mergedSignal.removeEventListener('abort', onAbort);
+        }
+      }
+
+      const proc = await this.adb.subprocess.noneProtocol.spawn(commandString);
+      const onAbort = () => {
+        void proc.kill();
+      };
+      mergedSignal.addEventListener('abort', onAbort, { once: true });
+      try {
+        const [outputBytes] = await Promise.all([
+          collectTangoStream(proc.output),
+          proc.exited,
+        ]);
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        return {
+          stdout: decoder.decode(outputBytes),
+          stderr: '',
+          exitCode: null,
+          protocol: 'legacy',
+          commandPreview: `adb shell ${commandString}`,
+        };
+      } finally {
+        mergedSignal.removeEventListener('abort', onAbort);
+      }
+    } catch (error) {
+      if (mergedSignal.aborted) {
+        throw this.disconnectedFlag
+          ? new AdbAppError('DISCONNECTED', 'Device disconnected during command execution.')
+          : new AdbAppError('ABORTED', 'Command cancelled.');
+      }
+      throw normalizeAdbError(error);
+    }
+  }
+
+  async execWithStdin(
+    argv: readonly string[],
+    stdin: ReadableStream<Uint8Array>,
+    options?: { signal?: AbortSignal },
+  ): Promise<ShellResult> {
+    this.assertActive();
+    const commandString = buildShellCommand(argv);
+    const mergedSignal = options?.signal
+      ? AbortSignal.any([this.sessionAbort.signal, options.signal])
+      : this.sessionAbort.signal;
+
+    try {
+      const shellProto = this.adb.subprocess.shellProtocol;
+      if (shellProto && shellProto.isSupported) {
+        const proc = await shellProto.spawn(commandString);
+        const onAbort = () => {
+          void proc.kill();
+        };
+        mergedSignal.addEventListener('abort', onAbort, { once: true });
+
+        try {
+          const writePromise = pipeNativeToTangoWritable(stdin, proc.stdin, mergedSignal);
+          const [stdoutBytes, stderrBytes, exitCode] = await Promise.all([
+            collectTangoStream(proc.stdout),
+            collectTangoStream(proc.stderr),
+            proc.exited,
+            writePromise,
+          ]);
+          const decoder = new TextDecoder('utf-8', { fatal: false });
+          return {
+            stdout: decoder.decode(stdoutBytes),
+            stderr: decoder.decode(stderrBytes),
+            exitCode,
+            protocol: 'shell-v2',
+            commandPreview: `adb shell ${commandString}`,
+          };
+        } finally {
+          mergedSignal.removeEventListener('abort', onAbort);
+        }
+      }
+
+      const proc = await this.adb.subprocess.noneProtocol.spawn(commandString);
+      const onAbort = () => {
+        void proc.kill();
+      };
+      mergedSignal.addEventListener('abort', onAbort, { once: true });
+      try {
+        const writePromise = pipeNativeToTangoWritable(stdin, proc.stdin, mergedSignal);
+        const [outputBytes] = await Promise.all([
+          collectTangoStream(proc.output),
+          proc.exited,
+          writePromise,
+        ]);
+        const decoder = new TextDecoder('utf-8', { fatal: false });
+        return {
+          stdout: decoder.decode(outputBytes),
+          stderr: '',
+          exitCode: null,
+          protocol: 'legacy',
+          commandPreview: `adb shell ${commandString}`,
+        };
+      } finally {
+        mergedSignal.removeEventListener('abort', onAbort);
+      }
+    } catch (error) {
+      if (mergedSignal.aborted) {
+        throw this.disconnectedFlag
+          ? new AdbAppError('DISCONNECTED', 'Device disconnected during stream write.')
+          : new AdbAppError('ABORTED', 'Operation cancelled.');
+      }
+      throw normalizeAdbError(error);
+    }
+  }
+
+  async listDir(path: string): Promise<FileEntry[]> {
+    this.assertActive();
+    const normalized = normalizeDevicePath(path);
+    const sync = await this.adb.sync();
+    try {
+      const entries = await sync.readdir(normalized);
+      const results: FileEntry[] = [];
+      for (const entry of entries) {
+        if (entry.name === '.' || entry.name === '..') {
+          continue;
+        }
+        results.push(mapSyncEntry(normalized, entry));
+      }
+      return results;
+    } catch (error) {
+      throw normalizeAdbError(error);
+    } finally {
+      await sync.dispose();
+    }
+  }
+
+  async stat(path: string): Promise<FileEntry | null> {
+    this.assertActive();
+    const normalized = normalizeDevicePath(path);
+    const sync = await this.adb.sync();
+    try {
+      const info = sync.supportsStat ? await sync.stat(normalized) : await sync.lstat(normalized);
+      const name = normalized === '/' ? '/' : normalized.slice(normalized.lastIndexOf('/') + 1);
+      return {
+        name: sanitizeUntrustedText(name),
+        path: normalized,
+        type: mapLinuxFileType(info.type),
+        size: Number(info.size),
+        mtime: Number(info.mtime),
+        permission: info.permission,
+      };
+    } catch (error) {
+      const normalizedErr = normalizeAdbError(error);
+      if (normalizedErr.code === 'NOT_FOUND') {
+        return null;
+      }
+      throw normalizedErr;
+    } finally {
+      await sync.dispose();
+    }
+  }
+
+  async readFileStream(
+    path: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<ReadableStream<Uint8Array>> {
+    this.assertActive();
+    const normalized = normalizeDevicePath(path);
+    const sync = await this.adb.sync();
+    const mergedSignal = options?.signal
+      ? AbortSignal.any([this.sessionAbort.signal, options.signal])
+      : this.sessionAbort.signal;
+
+    let disposed = false;
+    const disposeOnce = async () => {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      try {
+        await sync.dispose();
+      } catch {
+        // Ignore cleanup errors
+      }
+    };
+
+    try {
+      const tangoStream = sync.read(normalized);
+      const reader = tangoStream.getReader();
+
+      const onAbort = () => {
+        void reader.cancel();
+        void disposeOnce();
+      };
+      mergedSignal.addEventListener('abort', onAbort, { once: true });
+
+      return new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (mergedSignal.aborted) {
+            mergedSignal.removeEventListener('abort', onAbort);
+            await reader.cancel();
+            await disposeOnce();
+            controller.error(new AdbAppError('ABORTED', 'Download cancelled.'));
+            return;
+          }
+          try {
+            const { done, value } = await reader.read();
+            if (done) {
+              mergedSignal.removeEventListener('abort', onAbort);
+              await disposeOnce();
+              controller.close();
+            } else if (value) {
+              controller.enqueue(value);
+            }
+          } catch (error) {
+            mergedSignal.removeEventListener('abort', onAbort);
+            await disposeOnce();
+            controller.error(normalizeAdbError(error));
+          }
+        },
+        async cancel() {
+          mergedSignal.removeEventListener('abort', onAbort);
+          try {
+            await reader.cancel();
+          } finally {
+            await disposeOnce();
+          }
+        },
+      });
+    } catch (error) {
+      await disposeOnce();
+      throw normalizeAdbError(error);
+    }
+  }
+
+  async writeFileStream(request: SyncWriteRequest): Promise<void> {
+    this.assertActive();
+    const normalized = normalizeDevicePath(request.filename);
+    const sync = await this.adb.sync();
+    const mergedSignal = request.signal
+      ? AbortSignal.any([this.sessionAbort.signal, request.signal])
+      : this.sessionAbort.signal;
+
+    try {
+      const tangoStream = toTangoReadableStream(request.stream, mergedSignal);
+      await sync.write({
+        filename: normalized,
+        file: tangoStream,
+        permission: request.permission ?? 0o644,
+        mtime: request.mtime,
+      });
+    } catch (error) {
+      if (mergedSignal.aborted) {
+        throw this.disconnectedFlag
+          ? new AdbAppError('DISCONNECTED', 'Device disconnected during upload.')
+          : new AdbAppError('ABORTED', 'Upload cancelled.');
+      }
+      throw normalizeAdbError(error);
+    } finally {
+      await sync.dispose();
+    }
+  }
+
+  async disconnect(): Promise<void> {
+    if (this.disconnectedFlag) {
+      return;
+    }
+    this.disconnectedFlag = true;
+    this.detachUsbListener();
+    this.sessionAbort.abort(new AdbAppError('DISCONNECTED', 'Disconnected by user.'));
+    try {
+      await this.adb.close();
+    } catch {
+      // Ignore close failures on already detached transport
+    }
+    for (const listener of this.disconnectListeners) {
+      listener();
+    }
+  }
+}
+
+async function collectTangoStream(
+  stream: TangoReadableStream<Uint8Array>,
+): Promise<Uint8Array> {
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        chunks.push(value);
+        total += value.byteLength;
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return combined;
+}
+
+async function pipeNativeToTangoWritable(
+  source: ReadableStream<Uint8Array>,
+  target: { getWriter(): { write(chunk: Uint8Array): Promise<void>; close(): Promise<void>; abort(reason?: unknown): Promise<void>; releaseLock(): void } },
+  signal: AbortSignal,
+): Promise<void> {
+  const reader = source.getReader();
+  const writer = target.getWriter();
+  try {
+    while (true) {
+      if (signal.aborted) {
+        await writer.abort(signal.reason);
+        throw new AdbAppError('ABORTED', 'Stream transfer cancelled.');
+      }
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (value && value.byteLength > 0) {
+        await writer.write(value);
+      }
+    }
+    await writer.close();
+  } catch (error) {
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore
+    }
+    throw error;
+  } finally {
+    reader.releaseLock();
+    writer.releaseLock();
+  }
+}

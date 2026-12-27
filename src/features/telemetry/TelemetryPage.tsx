@@ -1,0 +1,540 @@
+import { useCallback, useEffect, useState } from 'react';
+import { normalizeAdbError } from '../../adb/errors';
+import {
+  executeVerifiedPackageAction,
+  previewPackageActionCommand,
+  type PackageActionKind,
+  type VerifiedPackageActionResult,
+} from '../../adb/services/packages';
+import {
+  scanTelemetryComponents,
+  type TelemetryMatchRecord,
+  type TelemetryScanResult,
+} from '../../adb/services/telemetry';
+import type { AppSection, PackageInstallState } from '../../adb/types';
+import { Button } from '../../components/Button';
+import { CommandPreview } from '../../components/CommandPreview';
+import { Dialog } from '../../components/Dialog';
+import { Icon } from '../../components/Icon';
+import { ExpressiveLoader } from '../../components/Progress';
+import { SegmentedButton } from '../../components/SegmentedButton';
+import { useI18n } from '../../i18n';
+import type { CarrierId, VerificationStatus } from '../../rules/schema';
+import { useAdb } from '../../state/adb-context';
+import { useSnackbar } from '../../state/snackbar-context';
+
+interface TelemetryPageProps {
+  onNavigate?: (section: AppSection) => void;
+}
+
+export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
+  const { locale, t, fmt } = useI18n();
+  const { client, overview, selectedUserId, setSelectedUserId } = useAdb();
+  const { showSnackbar } = useSnackbar();
+
+  const [scanResult, setScanResult] = useState<TelemetryScanResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [tab, setTab] = useState<'matched' | 'all'>('matched');
+  const [expandedRuleIds, setExpandedRuleIds] = useState<Set<string>>(new Set());
+
+  const [pendingAction, setPendingAction] = useState<{
+    record: TelemetryMatchRecord;
+    action: PackageActionKind;
+  } | null>(null);
+  const [executing, setExecuting] = useState(false);
+  const [lastResult, setLastResult] = useState<VerifiedPackageActionResult | null>(null);
+
+  const runScan = useCallback(async () => {
+    if (!client) return;
+    setLoading(true);
+    try {
+      const result = await scanTelemetryComponents(client, overview, selectedUserId);
+      setScanResult(result);
+    } catch (err) {
+      showSnackbar(normalizeAdbError(err).message, 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [client, overview, selectedUserId, showSnackbar]);
+
+  const sessionId = client?.transportInfo.sessionId ?? null;
+  useEffect(() => {
+    if (!sessionId) return;
+    void runScan();
+  }, [sessionId, selectedUserId, runScan]);
+
+  if (!client) {
+    return null;
+  }
+
+  const stateLabel = (state: PackageInstallState): string => {
+    switch (state) {
+      case 'installed':
+        return t.telemetry.stateInstalled;
+      case 'disabled':
+        return t.telemetry.stateDisabled;
+      case 'uninstalled_for_user':
+        return t.telemetry.stateUninstalled;
+      case 'not_installed':
+        return t.telemetry.stateNotInstalled;
+    }
+  };
+
+  const stateChipClass = (state: PackageInstallState): string => {
+    switch (state) {
+      case 'installed':
+        return 'chip--warning';
+      case 'disabled':
+        return 'chip--primary';
+      case 'uninstalled_for_user':
+        return 'chip--success';
+      case 'not_installed':
+        return 'chip--neutral';
+    }
+  };
+
+  const verificationLabel = (status: VerificationStatus): string => {
+    switch (status) {
+      case 'verified_adb':
+        return t.telemetry.verificationVerified;
+      case 'verified_protected_rom':
+        return t.telemetry.verificationProtected;
+      case 'verified_disable_only':
+        return t.telemetry.verificationDisableOnly;
+      case 'unverified':
+        return t.telemetry.verificationUnverified;
+    }
+  };
+
+  const carrierLabel = (carrier: CarrierId): string => {
+    switch (carrier) {
+      case 'china_mobile':
+        return t.telemetry.carrierMobile;
+      case 'china_telecom':
+        return t.telemetry.carrierTelecom;
+      case 'china_unicom':
+        return t.telemetry.carrierUnicom;
+    }
+  };
+
+  const actionLabel = (action: PackageActionKind): string => {
+    switch (action) {
+      case 'uninstall_user':
+        return t.telemetry.actionUninstall;
+      case 'disable_user':
+        return t.telemetry.actionDisable;
+      case 'enable_user':
+        return t.telemetry.actionEnable;
+      case 'restore_existing':
+        return t.telemetry.actionRestore;
+    }
+  };
+
+  const toggleDetails = (ruleId: string) => {
+    setExpandedRuleIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(ruleId)) {
+        next.delete(ruleId);
+      } else {
+        next.add(ruleId);
+      }
+      return next;
+    });
+  };
+
+  const confirmAndRunAction = async () => {
+    if (!pendingAction) return;
+    setExecuting(true);
+    try {
+      const result = await executeVerifiedPackageAction(
+        client,
+        pendingAction.action,
+        pendingAction.record.rule.packageName,
+        selectedUserId,
+      );
+      setPendingAction(null);
+      setLastResult(result);
+      await runScan();
+    } catch (err) {
+      showSnackbar(normalizeAdbError(err).message, 'error');
+    } finally {
+      setExecuting(false);
+    }
+  };
+
+  const records =
+    tab === 'matched' ? (scanResult?.matchedRecords ?? []) : (scanResult?.allCatalogRecords ?? []);
+  const deviceSummary =
+    [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
+  const users = overview?.users ?? [{ id: selectedUserId, name: `User ${selectedUserId}`, running: true }];
+
+  return (
+    <div className="page-container" data-testid="telemetry-page">
+      {/* Audit Scope Disclaimer */}
+      <div className="notice-banner notice-banner--info">
+        <Icon name="policy" size={20} filled />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+          <span>{t.telemetry.disclaimer}</span>
+          {scanResult ? (
+            <span className="md-body-small mono">
+              {t.telemetry.catalogVersion}: {scanResult.catalogVersion} · {scanResult.deviceVendorHint}
+            </span>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Targeted OEM Protection Notice for OPPO / OnePlus / realme / vivo / iQOO */}
+      {scanResult?.hasProtectedOemNotice ? (
+        <div className="notice-banner notice-banner--warning" data-testid="oem-protection-notice">
+          <Icon name="shield" size={22} filled />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+            <strong className="md-title-small">{t.telemetry.protectedOemBannerTitle}</strong>
+            <span>{t.telemetry.protectedOemBannerBody}</span>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {onNavigate ? (
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  icon="bolt"
+                  onClick={() => onNavigate('shizuku')}
+                >
+                  {t.nav.shizuku}
+                </Button>
+              ) : null}
+              <a
+                href="https://github.com/Eynnzerr/TelemetryCleaner"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="md-btn md-btn--outlined md-btn--sm"
+              >
+                TelemetryCleaner
+              </a>
+              <a
+                href="https://github.com/iamr0s/Dhizuku"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="md-btn md-btn--outlined md-btn--sm"
+              >
+                Dhizuku
+              </a>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Recovery Distinction Note */}
+      <div className="notice-banner notice-banner--info" style={{ background: 'var(--md-sys-color-surface-container-low)' }}>
+        <Icon name="info" size={18} />
+        <span className="md-body-small">{t.telemetry.recoveryDistinction}</span>
+      </div>
+
+      {/* Controls Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px',
+          flexWrap: 'wrap',
+        }}
+      >
+        <SegmentedButton
+          ariaLabel="Telemetry scope"
+          value={tab}
+          onChange={setTab}
+          options={[
+            {
+              value: 'matched',
+              label: `${t.telemetry.tabMatched} (${scanResult?.matchedRecords.length ?? 0})`,
+              icon: 'filter_list',
+            },
+            {
+              value: 'all',
+              label: `${t.telemetry.tabAll} (${scanResult?.allCatalogRecords.length ?? 0})`,
+              icon: 'menu_book',
+            },
+          ]}
+        />
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
+            <span className="md-body-small">{t.common.targetUser}:</span>
+            <select
+              className="md-input"
+              style={{ height: '34px', padding: '0 10px' }}
+              value={selectedUserId}
+              onChange={(e) => setSelectedUserId(Number.parseInt(e.target.value, 10))}
+            >
+              {users.map((u) => (
+                <option key={u.id} value={u.id}>
+                  User {u.id} ({u.name})
+                </option>
+              ))}
+            </select>
+          </label>
+          <Button
+            variant="tonal"
+            size="sm"
+            icon="refresh"
+            disabled={loading}
+            onClick={() => void runScan()}
+          >
+            {t.common.refresh}
+          </Button>
+        </div>
+      </div>
+
+      {/* Rules List */}
+      {loading && !scanResult ? (
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '48px' }}>
+          <ExpressiveLoader label={t.common.loading} />
+          <span className="md-body-medium">{t.common.loading}</span>
+        </div>
+      ) : (
+        <div className="item-list">
+          {records.map((record) => {
+            const { rule, state } = record;
+            const expanded = expandedRuleIds.has(rule.id);
+
+            const canUninstall =
+              (state === 'installed' || state === 'disabled') &&
+              rule.supportedActions.includes('uninstall_user');
+            const canDisable =
+              state === 'installed' && rule.supportedActions.includes('disable_user');
+            const canEnable =
+              state === 'disabled' && rule.supportedActions.includes('enable_user');
+            const canRestore =
+              state === 'uninstalled_for_user' &&
+              rule.supportedActions.includes('restore_existing');
+
+            return (
+              <article key={rule.id} className="list-entry" data-testid={`telemetry-rule-${rule.id}`}>
+                <div className="list-entry__main">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                    <h3 className="md-title-medium">{rule.componentName[locale]}</h3>
+                    <span className={`chip ${stateChipClass(state)}`}>{stateLabel(state)}</span>
+                    <span className={`chip ${rule.protectedByRom ? 'chip--error' : 'chip--neutral'}`}>
+                      {verificationLabel(rule.verificationStatus)}
+                    </span>
+                    <span className="chip chip--neutral">{rule.vendorLabel[locale]}</span>
+                    {rule.carriers.length > 0 ? (
+                      rule.carriers.map((c) => (
+                        <span key={c} className="chip chip--tertiary">
+                          {carrierLabel(c)}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="chip chip--neutral">{t.telemetry.oemSystemComponent}</span>
+                    )}
+                    {record.matchReason === 'cross_vendor' ? (
+                      <span className="chip chip--primary">{t.telemetry.reasonCrossVendor}</span>
+                    ) : null}
+                  </div>
+
+                  <div className="mono md-body-small" style={{ color: 'var(--md-sys-color-on-surface)' }}>
+                    {rule.packageName}
+                  </div>
+
+                  <p className="md-body-small" style={{ margin: 0 }}>
+                    {rule.purpose[locale]}
+                  </p>
+
+                  {expanded ? (
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '8px',
+                        marginTop: '8px',
+                        paddingTop: '10px',
+                        borderTop: '1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)',
+                      }}
+                    >
+                      <RuleDetailLine label={t.telemetry.labelVerifiedScope} text={rule.verifiedScope[locale]} />
+                      <RuleDetailLine label={t.telemetry.labelImpact} text={rule.possibleImpact[locale]} />
+                      <RuleDetailLine label={t.telemetry.labelLimitations} text={rule.knownLimitations[locale]} />
+                      <RuleDetailLine label={t.telemetry.labelRecovery} text={rule.recoveryConditions[locale]} />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                        <span className="md-label-small">{t.telemetry.labelSources}:</span>
+                        {rule.sources.map((src) => (
+                          <a
+                            key={src.url}
+                            href={src.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="md-body-small"
+                          >
+                            {src.label[locale]}
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="list-entry__actions">
+                  <Button
+                    variant="text"
+                    size="sm"
+                    icon={expanded ? 'expand_less' : 'expand_more'}
+                    onClick={() => toggleDetails(rule.id)}
+                  >
+                    {expanded ? t.common.hideCommand.replace(/ADB.*/i, '').trim() || 'Details' : t.apps.inspectBtn}
+                  </Button>
+                  {canDisable ? (
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="block"
+                      onClick={() => setPendingAction({ record, action: 'disable_user' })}
+                    >
+                      {t.telemetry.actionDisable}
+                    </Button>
+                  ) : null}
+                  {canEnable ? (
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="check_circle"
+                      onClick={() => setPendingAction({ record, action: 'enable_user' })}
+                    >
+                      {t.telemetry.actionEnable}
+                    </Button>
+                  ) : null}
+                  {canUninstall ? (
+                    <Button
+                      variant="danger-tonal"
+                      size="sm"
+                      icon="delete"
+                      onClick={() => setPendingAction({ record, action: 'uninstall_user' })}
+                    >
+                      {t.telemetry.actionUninstall}
+                    </Button>
+                  ) : null}
+                  {canRestore ? (
+                    <Button
+                      variant="filled"
+                      size="sm"
+                      icon="restore"
+                      onClick={() => setPendingAction({ record, action: 'restore_existing' })}
+                    >
+                      {t.telemetry.actionRestore}
+                    </Button>
+                  ) : null}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Action Confirmation Dialog */}
+      <Dialog
+        open={Boolean(pendingAction)}
+        title={t.telemetry.confirmTitle}
+        icon="verified_user"
+        onClose={() => !executing && setPendingAction(null)}
+        footer={
+          <>
+            <Button variant="text" disabled={executing} onClick={() => setPendingAction(null)}>
+              {t.common.cancel}
+            </Button>
+            <Button
+              variant={pendingAction?.action === 'uninstall_user' ? 'danger' : 'filled'}
+              disabled={executing}
+              onClick={() => void confirmAndRunAction()}
+            >
+              {pendingAction ? actionLabel(pendingAction.action) : t.common.confirm}
+            </Button>
+          </>
+        }
+      >
+        {pendingAction ? (
+          <>
+            <p className="md-body-medium" style={{ margin: 0 }}>
+              {t.telemetry.confirmSubtitle}
+            </p>
+            {pendingAction.record.rule.protectedByRom ? (
+              <div className="notice-banner notice-banner--warning">
+                <Icon name="warning" size={18} filled />
+                <span>{pendingAction.record.rule.knownLimitations[locale]}</span>
+              </div>
+            ) : null}
+            <div className="spec-list" style={{ marginTop: 0 }}>
+              <div className="spec-item">
+                <span className="spec-item__label">{t.common.targetDevice}</span>
+                <span className="spec-item__value">{deviceSummary}</span>
+              </div>
+              <div className="spec-item">
+                <span className="spec-item__label">{t.common.targetUser}</span>
+                <span className="spec-item__value mono">User {selectedUserId}</span>
+              </div>
+              <div className="spec-item">
+                <span className="spec-item__label">Package</span>
+                <span className="spec-item__value mono">{pendingAction.record.rule.packageName}</span>
+              </div>
+            </div>
+            <CommandPreview
+              command={previewPackageActionCommand(
+                pendingAction.action,
+                pendingAction.record.rule.packageName,
+                selectedUserId,
+              )}
+            />
+          </>
+        ) : null}
+      </Dialog>
+
+      {/* Post-Action Verification Result Dialog */}
+      <Dialog
+        open={Boolean(lastResult)}
+        title={t.telemetry.resultTitle}
+        icon={lastResult?.verifiedSuccess ? 'check_circle' : 'error'}
+        onClose={() => setLastResult(null)}
+        footer={
+          <Button variant="filled" onClick={() => setLastResult(null)}>
+            {t.common.close}
+          </Button>
+        }
+      >
+        {lastResult ? (
+          <>
+            <div
+              className={`notice-banner ${
+                lastResult.verifiedSuccess ? 'notice-banner--success' : 'notice-banner--error'
+              }`}
+            >
+              <Icon name={lastResult.verifiedSuccess ? 'check_circle' : 'error'} size={20} filled />
+              <span>
+                {fmt(
+                  lastResult.verifiedSuccess
+                    ? t.telemetry.resultVerifiedOk
+                    : t.telemetry.resultVerifiedFail,
+                  { state: stateLabel(lastResult.stateAfter) },
+                )}
+              </span>
+            </div>
+            <CommandPreview command={lastResult.commandPreview} />
+            <pre className="terminal-output">
+              {[
+                lastResult.shellResult.stdout.trim(),
+                lastResult.shellResult.stderr.trim(),
+              ]
+                .filter(Boolean)
+                .join('\n') || '(no output)'}
+            </pre>
+          </>
+        ) : null}
+      </Dialog>
+    </div>
+  );
+}
+
+function RuleDetailLine({ label, text }: { label: string; text: string }) {
+  return (
+    <div className="md-body-small">
+      <strong style={{ color: 'var(--md-sys-color-on-surface)' }}>{label}: </strong>
+      <span>{text}</span>
+    </div>
+  );
+}

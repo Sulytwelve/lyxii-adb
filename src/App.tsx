@@ -1,0 +1,76 @@
+import { useState } from 'react';
+import type { AppSection } from './adb/types';
+import { ConnectionGate } from './components/ConnectionGate';
+import { NavigationRail } from './components/NavigationRail';
+import { SnackbarHost } from './components/SnackbarHost';
+import { TopAppBar } from './components/TopAppBar';
+import { TransferDrawer } from './components/TransferDrawer';
+import { AppManagerPage } from './features/apps/AppManagerPage';
+import { FileManagerPage } from './features/files/FileManagerPage';
+import { OverviewPage } from './features/overview/OverviewPage';
+import { ShizukuPage } from './features/shizuku/ShizukuPage';
+import { TelemetryPage } from './features/telemetry/TelemetryPage';
+import { I18nProvider } from './i18n';
+import { AdbProvider, useAdb } from './state/adb-context';
+import { SnackbarProvider } from './state/snackbar-context';
+import { ThemeProvider } from './state/theme';
+import { TransferProvider } from './state/transfer-context';
+
+function WorkspaceShell() {
+  const { phase, client } = useAdb();
+  const [activeSection, setActiveSection] = useState<AppSection>('overview');
+  const [railExpanded, setRailExpanded] = useState(false);
+
+  const isConnected = phase === 'connected' && client !== null;
+
+  return (
+    <div className="app-shell">
+      <NavigationRail
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        expanded={railExpanded}
+        onToggleExpand={() => setRailExpanded((prev) => !prev)}
+      />
+
+      <div className="app-main">
+        <div className="workspace-frame">
+          <TopAppBar activeSection={activeSection} />
+          <main className="workspace-body">
+            {!isConnected ? (
+              <ConnectionGate />
+            ) : activeSection === 'overview' ? (
+              <OverviewPage />
+            ) : activeSection === 'files' ? (
+              <FileManagerPage />
+            ) : activeSection === 'telemetry' ? (
+              <TelemetryPage onNavigate={setActiveSection} />
+            ) : activeSection === 'shizuku' ? (
+              <ShizukuPage />
+            ) : (
+              <AppManagerPage />
+            )}
+          </main>
+        </div>
+      </div>
+
+      <TransferDrawer />
+      <SnackbarHost />
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <ThemeProvider>
+      <I18nProvider>
+        <SnackbarProvider>
+          <AdbProvider>
+            <TransferProvider>
+              <WorkspaceShell />
+            </TransferProvider>
+          </AdbProvider>
+        </SnackbarProvider>
+      </I18nProvider>
+    </ThemeProvider>
+  );
+}
