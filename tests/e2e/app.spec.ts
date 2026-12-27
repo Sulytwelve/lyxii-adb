@@ -24,50 +24,82 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     });
 
     const shotsDir = process.env.LYXII_SHOTS_DIR;
-    await page.setViewportSize({ width: 1366, height: 860 });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     await page.evaluate(() => document.fonts.ready);
 
     // 1. Disconnected state renders cleanly with zero external network calls
     await expect(page.getByTestId('connection-gate')).toBeVisible();
     await expect(page.getByTestId('connect-mock-btn')).toBeVisible();
-    if (shotsDir) {
-      await page.screenshot({ path: `${shotsDir}/01-disconnected.png` });
-    }
 
-    // 2. Toggle theme & language (zh-CN <-> en)
-    const themeToggle = page.getByTestId('theme-toggle');
-    await themeToggle.click();
-    await themeToggle.click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await themeToggle.click(); // back to system/light
-
+    // Ensure Light theme + zh-CN for first pass screenshots
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
     const langToggle = page.getByTestId('lang-toggle');
     const initialLang = await page.locator('html').getAttribute('lang');
     await langToggle.click();
     const toggledLang = await page.locator('html').getAttribute('lang');
     expect(toggledLang).not.toBe(initialLang);
-    // Switch to zh-CN for consistent screenshot & checks
     if (toggledLang !== 'zh-CN') {
       await langToggle.click();
     }
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
 
-    // 3. Connect isolated mock device & inspect Overview
+    if (shotsDir) {
+      await page.screenshot({ path: `${shotsDir}/m3e-01-disconnected-light-zh.png` });
+    }
+
+    // 2. Toggle theme button check
+    const themeToggle = page.getByTestId('theme-toggle');
+    await themeToggle.click();
+    await themeToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await themeToggle.click(); // back to system/light
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+
+    // 3. Connect isolated mock device & inspect Expressive Bento Overview (Light zh-CN + Expanded Rail)
     await page.getByTestId('connect-mock-btn').click();
     await expect(page.getByTestId('overview-page')).toBeVisible();
     await expect(page.getByTestId('device-status-pill')).toContainText('MockTest-13');
     await expect(page.getByTestId('overview-drop-zone')).toBeVisible();
     if (shotsDir) {
-      await page.screenshot({ path: `${shotsDir}/02-overview-light.png` });
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${shotsDir}/m3e-02-overview-light-zh.png` });
     }
 
-    // 4. File Manager workflow: browse, create folder, switch grid/list, preview PNG, delete folder
+    // Check English + Dark theme on Overview & expanded rail
+    await page.getByRole('button', { name: '展开导航栏' }).click();
+    await langToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'dark';
+    });
+    if (shotsDir) {
+      await page.waitForTimeout(480);
+      await page.screenshot({ path: `${shotsDir}/m3e-03-overview-dark-en-expanded.png` });
+    }
+    // Restore collapsed rail, Light theme, zh-CN for remaining checks
+    await page.getByRole('button', { name: 'Collapse navigation rail' }).click();
+    await langToggle.click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
+
+    // 4. File Manager workflow: browse, Floating Vibrant Toolbar on select, create folder, grid/list, preview PNG
     await page.getByRole('button', { name: '文件管理' }).click();
     await expect(page.getByTestId('file-manager-page')).toBeVisible();
     await expect(page.getByText('Download', { exact: true })).toBeVisible();
+
+    // Select Download -> Expressive Floating Toolbar appears at bottom-center with zero row shift
+    await page.getByText('Download', { exact: true }).click();
+    await expect(page.getByTestId('fm-selection-bar')).toBeVisible();
     if (shotsDir) {
-      await page.screenshot({ path: `${shotsDir}/03-files-light.png` });
+      await page.waitForTimeout(420);
+      await page.screenshot({ path: `${shotsDir}/m3e-04-files-light-floating-bar.png` });
     }
 
     // Create folder via dialog with command preview
@@ -90,7 +122,7 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     await expect(page.locator('.md-dialog img')).toBeVisible();
     await page.locator('.md-dialog').getByRole('button', { name: '关闭' }).click();
 
-    // 5. Telemetry Manager workflow: OEM protection notice + exact rule verification (Dark mode check)
+    // 5. Telemetry Manager workflow (Dark mode)
     await page.evaluate(() => {
       document.documentElement.dataset.theme = 'dark';
     });
@@ -100,7 +132,8 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     await expect(page.getByTestId('telemetry-rule-cross-vendor-systemhelper')).toBeVisible();
     await expect(page.getByTestId('telemetry-rule-coloros-olc')).toBeVisible();
     if (shotsDir) {
-      await page.screenshot({ path: `${shotsDir}/04-telemetry-dark.png` });
+      await page.waitForTimeout(420);
+      await page.screenshot({ path: `${shotsDir}/m3e-05-telemetry-dark-zh.png` });
     }
 
     // Attempt uninstalling ROM-protected com.oplus.olc -> must honestly show verification failure
@@ -113,7 +146,10 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     await expect(page.locator('.md-dialog')).toContainText('状态校验未通过');
     await page.locator('.md-dialog').getByRole('button', { name: '关闭' }).click();
 
-    // 6. Shizuku One-Click Starter workflow
+    // 6. Shizuku One-Click Starter workflow (Light mode)
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = 'light';
+    });
     await page
       .getByRole('navigation', { name: 'Primary navigation' })
       .getByRole('button', { name: 'Shizuku 启动' })
@@ -124,15 +160,28 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     await expect(page.getByTestId('shizuku-output')).toContainText('shizuku_server started');
     await expect(page.getByTestId('shizuku-service-badge')).toContainText('运行中');
     if (shotsDir) {
-      await page.screenshot({ path: `${shotsDir}/05-shizuku-dark.png` });
+      await page.screenshot({ path: `${shotsDir}/m3e-06-shizuku-light-running.png` });
     }
 
-    // 7. App Manager workflow
+    // 7. App Manager workflow + Narrow viewport (1024x768) check
     await page.getByRole('button', { name: '应用管理' }).click();
     await expect(page.getByTestId('apps-page')).toBeVisible();
     await expect(page.getByText('org.mozilla.firefox')).toBeVisible();
+    if (shotsDir) {
+      await page.waitForTimeout(420);
+      await page.screenshot({ path: `${shotsDir}/m3e-07-apps-light.png` });
+    }
     await page.getByRole('button', { name: '系统应用' }).click();
     await expect(page.getByText('com.android.settings')).toBeVisible();
+
+    // Narrow viewport check on Overview
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.getByRole('button', { name: '设备概览' }).click();
+    await expect(page.getByTestId('overview-page')).toBeVisible();
+    if (shotsDir) {
+      await page.waitForTimeout(420);
+      await page.screenshot({ path: `${shotsDir}/m3e-08-overview-1024.png` });
+    }
 
     // 8. Disconnect cleanly
     await page.getByRole('button', { name: '断开连接' }).click();

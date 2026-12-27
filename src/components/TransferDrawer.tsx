@@ -3,6 +3,7 @@ import { useTransfers } from '../state/transfer-context';
 import { formatBytes, formatEta, formatSpeed } from '../utils/format';
 import { Button, IconButton } from './Button';
 import { Icon } from './Icon';
+import { ShapeEmblem } from './M3Shapes';
 import { LinearProgress } from './Progress';
 
 export function TransferDrawer() {
@@ -22,9 +23,9 @@ export function TransferDrawer() {
   return (
     <aside className="transfer-drawer" aria-label={t.transfers.title} data-testid="transfer-drawer">
       <div className="transfer-drawer__header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Icon name="swap_vert" size={20} />
-          <h2 className="md-title-medium">{t.transfers.title}</h2>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <Icon name="swap_vert" size={22} />
+          <h2 className="md-title-large">{t.transfers.title}</h2>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
           {hasFinished ? (
@@ -43,8 +44,25 @@ export function TransferDrawer() {
 
       <div className="transfer-drawer__list">
         {tasks.length === 0 ? (
-          <div className="md-body-small" style={{ padding: '24px 12px', textAlign: 'center' }}>
-            {t.transfers.empty}
+          <div
+            style={{
+              padding: '32px 16px',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '12px',
+              textAlign: 'center',
+            }}
+          >
+            <ShapeEmblem
+              shape="clover4"
+              size={60}
+              fill="var(--md-sys-color-surface-container-highest)"
+              color="var(--md-sys-color-on-surface-variant)"
+            >
+              <Icon name="swap_vert" size={26} />
+            </ShapeEmblem>
+            <span className="md-body-small">{t.transfers.empty}</span>
           </div>
         ) : (
           tasks.map((task) => {
@@ -104,7 +122,7 @@ export function TransferDrawer() {
                       {task.label}
                     </span>
                   </div>
-                  <span className={`chip ${chipTone}`}>{statusLabel}</span>
+                  <span className={`chip chip--pill ${chipTone}`}>{statusLabel}</span>
                 </div>
 
                 <div className="md-body-small mono" style={{ wordBreak: 'break-all' }}>
@@ -112,7 +130,7 @@ export function TransferDrawer() {
                 </div>
 
                 {task.status === 'running' ? (
-                  <LinearProgress value={pct} ariaLabel={task.label} />
+                  <LinearProgress value={pct} wavy ariaLabel={task.label} />
                 ) : null}
 
                 <div
@@ -141,7 +159,7 @@ export function TransferDrawer() {
                 </div>
 
                 {task.errorMessage ? (
-                  <div className="notice-banner notice-banner--error" style={{ padding: '8px 10px' }}>
+                  <div className="notice-banner notice-banner--error" style={{ padding: '10px 12px' }}>
                     <span className="md-body-small" style={{ color: 'inherit' }}>
                       {task.errorMessage}
                     </span>

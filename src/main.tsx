@@ -1,4 +1,4 @@
-import '@fontsource-variable/roboto-flex/wght.css';
+import '@fontsource-variable/roboto-flex/standard.css';
 import '@fontsource-variable/jetbrains-mono/wght.css';
 import '@fontsource-variable/material-symbols-rounded/fill.css';
 import './styles/tokens.css';

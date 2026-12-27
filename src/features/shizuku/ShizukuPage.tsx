@@ -10,9 +10,10 @@ import type {
   ShizukuMethodKind,
   ShizukuStartResult,
 } from '../../adb/types';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
 import { CommandPreview } from '../../components/CommandPreview';
 import { Icon } from '../../components/Icon';
+import { ShapeEmblem } from '../../components/M3Shapes';
 import { ExpressiveLoader } from '../../components/Progress';
 import { useI18n } from '../../i18n';
 import { useAdb } from '../../state/adb-context';
@@ -89,157 +90,107 @@ export function ShizukuPage() {
     return t.shizuku.serviceUnknown;
   })();
 
+  const isRunning = inspection?.serviceRunning === true;
+
   return (
     <div className="page-container" data-testid="shizuku-page">
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <p className="md-body-medium" style={{ margin: 0, color: 'var(--md-sys-color-on-surface-variant)' }}>
-          {t.shizuku.subtitle}
-        </p>
-        <Button
-          variant="tonal"
-          size="sm"
-          icon="refresh"
-          disabled={loading || starting}
-          onClick={() => void runInspect()}
-        >
-          {t.common.refresh}
-        </Button>
-      </div>
-
       {loading && !inspection ? (
         <div
-          className="surface-section"
-          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '48px' }}
+          className="m3-tile m3-tile--hero"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '56px' }}
         >
           <ExpressiveLoader label={t.common.loading} />
-          <span className="md-body-medium">{t.common.loading}</span>
+          <span className="md-title-large">{t.common.loading}</span>
         </div>
       ) : inspection && !inspection.installed ? (
-        <section className="surface-section">
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Icon name="info" size={24} />
-              <h2 className="md-title-large">{t.shizuku.notInstalledTitle}</h2>
-            </div>
-            <p className="md-body-medium" style={{ margin: 0 }}>
-              {t.shizuku.notInstalledDesc}
-            </p>
+        <section className="m3-tile m3-tile--surface-high m3-tile--hero" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <h2 className="md-headline-medium">{t.shizuku.notInstalledTitle}</h2>
+            <IconButton icon="refresh" label={t.common.refresh} tonal onClick={() => void runInspect()} />
           </div>
+          <p className="md-body-medium" style={{ margin: 0 }}>
+            {t.shizuku.notInstalledDesc}
+          </p>
         </section>
       ) : inspection ? (
         <>
-          {/* Shizuku Status Summary */}
-          <section className="surface-section">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Icon name="bolt" size={24} filled />
-                <h2 className="md-title-large">Shizuku ({inspection.packageName})</h2>
-              </div>
-              <span
-                className={`chip ${
-                  inspection.serviceRunning === true
-                    ? 'chip--success'
-                    : inspection.serviceRunning === false
-                      ? 'chip--neutral'
-                      : 'chip--warning'
-                }`}
-                data-testid="shizuku-service-badge"
+          {/* Step 1: Expressive Hero Service Status Tile */}
+          <section
+            className={`m3-tile m3-tile--hero ${isRunning ? 'm3-tile--secondary' : 'm3-tile--surface-high'}`}
+            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', flexWrap: 'wrap' }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flex: '1 1 360px' }}>
+              <ShapeEmblem
+                shape={isRunning ? 'cookie12' : 'clover4'}
+                size={84}
+                fill={
+                  isRunning
+                    ? 'var(--md-sys-color-secondary)'
+                    : 'var(--md-sys-color-surface-container-highest)'
+                }
+                color={
+                  isRunning
+                    ? 'var(--md-sys-color-on-secondary)'
+                    : 'var(--md-sys-color-on-surface-variant)'
+                }
               >
-                {serviceStatusLabel}
-              </span>
-            </div>
+                <Icon name="bolt" size={38} filled={isRunning} />
+              </ShapeEmblem>
 
-            <div className="spec-list">
-              <div className="spec-item">
-                <span className="spec-item__label">{t.shizuku.installedLabel}</span>
-                <span className="spec-item__value mono">
-                  {inspection.versionName
-                    ? `${inspection.versionName}${inspection.versionCode ? ` (${inspection.versionCode})` : ''}`
-                    : t.common.unavailable}
-                </span>
-              </div>
-              <div className="spec-item">
-                <span className="spec-item__label">{t.shizuku.serviceStatusLabel}</span>
-                <span className="spec-item__value">{serviceStatusLabel}</span>
-              </div>
-              <div className="spec-item" style={{ gridColumn: '1 / -1' }}>
-                <span className="spec-item__label">{t.shizuku.apkPathLabel}</span>
-                <span className="spec-item__value mono" style={{ fontSize: '0.82rem' }}>
-                  {inspection.apkPath ?? t.common.unavailable}
-                </span>
-              </div>
-            </div>
-          </section>
-
-          {/* Startup Method Selection & Execution */}
-          <section className="surface-section" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <h3 className="md-title-large">{t.shizuku.methodTitle}</h3>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              {inspection.candidates.map((cand) => {
-                const isSelected = selectedMethod === cand.kind && cand.available;
-                return (
-                  <label
-                    key={cand.kind}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '12px',
-                      padding: '14px 16px',
-                      borderRadius: 'var(--md-sys-shape-corner-large)',
-                      background: isSelected
-                        ? 'var(--md-sys-color-primary-container)'
-                        : 'var(--md-sys-color-surface-container-lowest)',
-                      color: isSelected
-                        ? 'var(--md-sys-color-on-primary-container)'
-                        : 'var(--md-sys-color-on-surface)',
-                      border: `1px solid ${
-                        isSelected
-                          ? 'var(--md-sys-color-primary)'
-                          : 'var(--md-sys-color-outline-variant)'
-                      }`,
-                      opacity: cand.available ? 1 : 0.55,
-                      cursor: cand.available ? 'pointer' : 'not-allowed',
-                    }}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <h2 className="md-display-sm" style={{ color: 'inherit' }}>
+                    Shizuku
+                  </h2>
+                  <span
+                    className={`chip chip--pill ${
+                      isRunning
+                        ? ''
+                        : inspection.serviceRunning === false
+                          ? 'chip--neutral'
+                          : 'chip--warning'
+                    }`}
+                    style={
+                      isRunning
+                        ? {
+                            background: 'var(--md-sys-color-secondary)',
+                            color: 'var(--md-sys-color-on-secondary)',
+                          }
+                        : undefined
+                    }
+                    data-testid="shizuku-service-badge"
                   >
-                    <input
-                      type="radio"
-                      name="shizuku-method"
-                      disabled={!cand.available}
-                      checked={isSelected}
-                      onChange={() => setSelectedMethod(cand.kind)}
-                      style={{ marginTop: '3px' }}
-                    />
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                      <strong className="md-title-small">
-                        {cand.kind === 'libshizuku'
-                          ? t.shizuku.methodNativeTitle
-                          : t.shizuku.methodScriptTitle}
-                      </strong>
-                      <span className="md-body-small" style={{ color: 'inherit', opacity: 0.85 }}>
-                        {cand.available
-                          ? cand.kind === 'libshizuku'
-                            ? t.shizuku.methodNativeDesc
-                            : t.shizuku.methodScriptDesc
-                          : `${t.shizuku.methodUnavailable}${cand.reason ? ` — ${cand.reason}` : ''}`}
-                      </span>
-                    </div>
-                  </label>
-                );
-              })}
+                    {serviceStatusLabel}
+                  </span>
+                </div>
+                <div className="mono md-body-small" style={{ color: 'inherit', opacity: 0.85 }}>
+                  {inspection.packageName}
+                  {inspection.versionName
+                    ? ` · v${inspection.versionName}${inspection.versionCode ? ` (${inspection.versionCode})` : ''}`
+                    : ''}
+                </div>
+                {inspection.apkPath ? (
+                  <div
+                    className="mono md-label-small"
+                    style={{ color: 'inherit', opacity: 0.72, overflowWrap: 'anywhere' }}
+                  >
+                    {inspection.apkPath}
+                  </div>
+                ) : null}
+              </div>
             </div>
 
-            {activeCandidate ? <CommandPreview command={activeCandidate.commandPreview} /> : null}
-
-            <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <IconButton
+                icon="refresh"
+                label={t.common.refresh}
+                disabled={loading || starting}
+                onClick={() => void runInspect()}
+                style={{
+                  background: 'color-mix(in srgb, currentColor 10%, transparent)',
+                  color: 'inherit',
+                }}
+              />
               <Button
                 variant="filled"
                 size="lg"
@@ -251,72 +202,140 @@ export function ShizukuPage() {
                 {starting ? t.shizuku.startingBtn : t.shizuku.startBtn}
               </Button>
             </div>
-
-            {startResult ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                  <strong className="md-title-small">{t.shizuku.outputTitle}</strong>
-                  {startResult.exitCode !== null ? (
-                    <span
-                      className={`chip ${
-                        startResult.exitCode === 0 ? 'chip--success' : 'chip--error'
-                      }`}
-                    >
-                      {t.shizuku.exitCode}: {startResult.exitCode}
-                    </span>
-                  ) : null}
-                </div>
-                <pre className="terminal-output" data-testid="shizuku-output">
-                  {[startResult.stdout.trim(), startResult.stderr.trim()]
-                    .filter(Boolean)
-                    .join('\n') || '(no output)'}
-                </pre>
-              </div>
-            ) : null}
           </section>
+
+          {/* Step 2: Grouped Method Selector + Transparent Command Preview */}
+          <div className="bento-grid">
+            <section className="col-span-6" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <h3 className="md-title-large" style={{ paddingInline: '6px' }}>
+                {t.shizuku.methodTitle}
+              </h3>
+
+              <div className="m3-group-list">
+                {inspection.candidates.map((cand) => {
+                  const isSelected = selectedMethod === cand.kind && cand.available;
+                  return (
+                    <label
+                      key={cand.kind}
+                      className={`m3-group-item ${cand.available ? 'm3-group-item--interactive' : ''} ${
+                        isSelected ? 'm3-group-item--selected' : ''
+                      }`}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-start',
+                        gap: '12px',
+                        opacity: cand.available ? 1 : 0.48,
+                        cursor: cand.available ? 'pointer' : 'not-allowed',
+                      }}
+                    >
+                      <input
+                        type="radio"
+                        name="shizuku-method"
+                        disabled={!cand.available}
+                        checked={isSelected}
+                        onChange={() => setSelectedMethod(cand.kind)}
+                        style={{ marginTop: '4px' }}
+                      />
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <strong className="md-title-small">
+                          {cand.kind === 'libshizuku'
+                            ? t.shizuku.methodNativeTitle
+                            : t.shizuku.methodScriptTitle}
+                        </strong>
+                        <span className="md-body-small" style={{ color: 'inherit', opacity: 0.86 }}>
+                          {cand.available
+                            ? cand.kind === 'libshizuku'
+                              ? t.shizuku.methodNativeDesc
+                              : t.shizuku.methodScriptDesc
+                            : `${t.shizuku.methodUnavailable}${cand.reason ? ` — ${cand.reason}` : ''}`}
+                        </span>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Step 3: Command Preview & Live Output Console */}
+            <section className="col-span-6" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {activeCandidate ? <CommandPreview command={activeCandidate.commandPreview} /> : null}
+
+              {startResult ? (
+                <div className="m3-tile" style={{ padding: '16px 18px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                    <strong className="md-title-small">{t.shizuku.outputTitle}</strong>
+                    {startResult.exitCode !== null ? (
+                      <span
+                        className={`chip chip--pill ${
+                          startResult.exitCode === 0 ? 'chip--success' : 'chip--error'
+                        }`}
+                      >
+                        {t.shizuku.exitCode}: {startResult.exitCode}
+                      </span>
+                    ) : null}
+                  </div>
+                  <pre className="terminal-output" data-testid="shizuku-output">
+                    {[startResult.stdout.trim(), startResult.stderr.trim()]
+                      .filter(Boolean)
+                      .join('\n') || '(no output)'}
+                  </pre>
+                </div>
+              ) : (
+                <div className="m3-tile" style={{ padding: '18px 20px' }}>
+                  <p className="md-body-small" style={{ margin: 0 }}>
+                    {t.shizuku.subtitle}
+                  </p>
+                </div>
+              )}
+            </section>
+          </div>
         </>
       ) : null}
 
-      {/* Reboot Reminder & Official Resources */}
-      <div className="notice-banner notice-banner--info">
-        <Icon name="restart_alt" size={20} />
-        <span>{t.shizuku.rebootReminder}</span>
-      </div>
-
-      <section className="surface-section">
-        <h3 className="md-title-medium" style={{ marginBottom: '12px' }}>
-          {t.shizuku.officialLinksTitle}
-        </h3>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-          <a
-            href={SHIZUKU_OFFICIAL_LINKS.releases}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="md-btn md-btn--tonal md-btn--sm"
-          >
-            <Icon name="download" size={17} />
-            {t.shizuku.linkReleases}
-          </a>
-          <a
-            href={SHIZUKU_OFFICIAL_LINKS.setupGuide}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="md-btn md-btn--outlined md-btn--sm"
-          >
-            <Icon name="menu_book" size={17} />
-            {t.shizuku.linkGuide}
-          </a>
-          <a
-            href={SHIZUKU_OFFICIAL_LINKS.repo}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="md-btn md-btn--outlined md-btn--sm"
-          >
-            <Icon name="code" size={17} />
-            {t.shizuku.linkRepo}
-          </a>
+      {/* Reboot Reminder & Official Resource Pills */}
+      <div className="m3-group-list">
+        <div className="m3-group-item" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <Icon name="restart_alt" size={20} />
+          <span className="md-body-small" style={{ color: 'var(--md-sys-color-on-surface)' }}>
+            {t.shizuku.rebootReminder}
+          </span>
         </div>
-      </section>
+        <div
+          className="m3-group-item"
+          style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}
+        >
+          <span className="md-title-small">{t.shizuku.officialLinksTitle}</span>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <a
+              href={SHIZUKU_OFFICIAL_LINKS.releases}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md-btn md-btn--tonal md-btn--sm"
+            >
+              <Icon name="download" size={16} />
+              {t.shizuku.linkReleases}
+            </a>
+            <a
+              href={SHIZUKU_OFFICIAL_LINKS.setupGuide}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md-btn md-btn--surface md-btn--sm"
+            >
+              <Icon name="menu_book" size={16} />
+              {t.shizuku.linkGuide}
+            </a>
+            <a
+              href={SHIZUKU_OFFICIAL_LINKS.repo}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md-btn md-btn--surface md-btn--sm"
+            >
+              <Icon name="code" size={16} />
+              {t.shizuku.linkRepo}
+            </a>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

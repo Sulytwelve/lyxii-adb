@@ -43,7 +43,7 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
       <div className="top-app-bar__left">
         <h1 className="top-app-bar__title">{sectionTitle[activeSection]}</h1>
         {client?.transportInfo.isMock ? (
-          <span className="chip chip--tertiary">
+          <span className="chip chip--pill chip--tertiary">
             <Icon name="science" size={14} />
             {t.topbar.mockBadge}
           </span>
@@ -51,66 +51,68 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
       </div>
 
       <div className="top-app-bar__actions">
-        <div
-          className={`device-status-pill ${
-            phase === 'connected'
-              ? 'device-status-pill--connected'
-              : isBusyPhase
-                ? 'device-status-pill--busy'
-                : ''
-          }`}
-          data-testid="device-status-pill"
-        >
-          <span className="device-status-pill__dot" aria-hidden="true" />
-          <span className="device-status-pill__text">
-            {phase === 'connected'
-              ? deviceLabel
-              : phase === 'authorizing'
-                ? t.topbar.authorizing
-                : isBusyPhase
-                  ? t.topbar.connecting
-                  : t.topbar.disconnected}
-          </span>
-        </div>
-
+        {/* Connected Device Split Cluster */}
         {phase === 'connected' ? (
-          <>
-            <Button
-              variant="tonal"
-              size="sm"
-              icon="swap_horiz"
+          <div className="device-cluster device-cluster--connected">
+            <div className="device-status-pill device-status-pill--connected" data-testid="device-status-pill">
+              <span className="device-status-pill__dot" aria-hidden="true" />
+              <span className="device-status-pill__text">{deviceLabel}</span>
+            </div>
+            <button
+              type="button"
+              className="device-cluster__btn"
               onClick={() => void connectUsbDevice()}
             >
-              {t.topbar.switchDevice}
-            </Button>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="link_off"
+              <Icon name="swap_horiz" size={18} />
+              <span>{t.topbar.switchDevice}</span>
+            </button>
+            <button
+              type="button"
+              className="device-cluster__btn"
               onClick={() => void disconnectDevice()}
             >
-              {t.topbar.disconnect}
-            </Button>
-          </>
-        ) : phase !== 'unsupported' ? (
-          <Button
-            variant="filled"
-            size="sm"
-            icon="usb"
-            disabled={isBusyPhase}
-            onClick={() => void connectUsbDevice()}
-          >
-            {t.topbar.connectDevice}
-          </Button>
-        ) : null}
+              <Icon name="link_off" size={17} />
+              <span>{t.topbar.disconnect}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="device-cluster">
+            <div
+              className={`device-status-pill ${isBusyPhase ? 'device-status-pill--busy' : ''}`}
+              data-testid="device-status-pill"
+            >
+              <span className="device-status-pill__dot" aria-hidden="true" />
+              <span className="device-status-pill__text">
+                {phase === 'authorizing'
+                  ? t.topbar.authorizing
+                  : isBusyPhase
+                    ? t.topbar.connecting
+                    : t.topbar.disconnected}
+              </span>
+            </div>
+            {phase !== 'unsupported' ? (
+              <Button
+                variant="filled"
+                size="sm"
+                icon="usb"
+                disabled={isBusyPhase}
+                onClick={() => void connectUsbDevice()}
+                style={{ height: '40px', marginLeft: '6px' }}
+              >
+                {t.topbar.connectDevice}
+              </Button>
+            ) : null}
+          </div>
+        )}
 
         <Button
-          variant="text"
+          variant="surface"
           size="sm"
           icon="translate"
           aria-label={t.topbar.switchLang}
           onClick={toggleLocale}
           data-testid="lang-toggle"
+          style={{ height: '40px' }}
         >
           {locale === 'zh-CN' ? 'EN' : '中文'}
         </Button>
@@ -118,6 +120,7 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
         <IconButton
           icon={themeIcon}
           label={themeLabel}
+          tonal
           onClick={cyclePreference}
           data-testid="theme-toggle"
         />

@@ -7,17 +7,18 @@ import {
   type ConflictDecision,
   type LocalUploadItem,
 } from '../../adb/services/files';
-import { Button } from '../../components/Button';
+import { Button, IconButton } from '../../components/Button';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
-import { ExpressiveLoader, LinearProgress } from '../../components/Progress';
+import { ShapeEmblem } from '../../components/M3Shapes';
+import { CircularGauge, ExpressiveLoader, LinearProgress } from '../../components/Progress';
 import { SegmentedButton } from '../../components/SegmentedButton';
-import { ConflictDialog, type PendingConflict } from '../files/ConflictDialog';
 import { useI18n } from '../../i18n';
 import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
 import { useTransfers } from '../../state/transfer-context';
 import { formatBytes, formatHexId } from '../../utils/format';
+import { ConflictDialog, type PendingConflict } from '../files/ConflictDialog';
 
 export function OverviewPage() {
   const { t } = useI18n();
@@ -137,261 +138,437 @@ export function OverviewPage() {
     storage && storage.totalBytes > 0 ? (storage.usedBytes / storage.totalBytes) * 100 : null;
 
   const transport = client.transportInfo;
+  const isCharging = battery?.status === 'charging';
+  const brandLine = [overview?.manufacturer, overview?.brand]
+    .filter((v, i, arr): v is string => Boolean(v) && arr.indexOf(v) === i)
+    .join(' · ');
 
   return (
     <div className="page-container" data-testid="overview-page">
-      {/* Header strip */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-          flexWrap: 'wrap',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <span className="chip chip--success">
-            <Icon name="visibility" size={14} filled />
-            {t.overview.readOnlyHint}
-          </span>
-        </div>
-        <Button
-          variant="tonal"
-          size="sm"
-          icon="refresh"
-          disabled={overviewLoading}
-          onClick={() => void refreshOverview()}
-        >
-          {t.common.refresh}
-        </Button>
-      </div>
-
-      {/* Quick drop target on Device Overview -> /sdcard/Download/Lyxii_ADB/ */}
-      <div
-        className={`quick-drop-zone ${dragActive ? 'quick-drop-zone--active' : ''}`}
-        onDragOver={(e) => {
-          e.preventDefault();
-          setDragActive(true);
-        }}
-        onDragLeave={(e) => {
-          if (e.currentTarget === e.target) {
-            setDragActive(false);
-          }
-        }}
-        onDrop={(e) => void handleDrop(e)}
-        data-testid="overview-drop-zone"
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '14px', minWidth: 0 }}>
-          <span
-            style={{
-              width: '44px',
-              height: '44px',
-              borderRadius: 'var(--md-sys-shape-corner-large)',
-              background: 'var(--md-sys-color-primary-container)',
-              color: 'var(--md-sys-color-on-primary-container)',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}
-          >
-            <Icon name="upload_file" size={24} />
-          </span>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-            <h2 className="md-title-medium">
-              {dragActive ? t.overview.quickDropActive : t.overview.quickDropTitle}
-            </h2>
-            <p className="md-body-small" style={{ margin: 0 }}>
-              {t.overview.quickDropDesc}
-            </p>
-          </div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              const items = extractInputFiles(e.target.files);
-              e.target.value = '';
-              void startQuickUpload(items);
-            }}
-          />
-          <input
-            ref={folderInputRef}
-            type="file"
-            multiple
-            hidden
-            {...({ webkitdirectory: '' } as Record<string, string>)}
-            onChange={(e) => {
-              const items = extractInputFiles(e.target.files);
-              e.target.value = '';
-              void startQuickUpload(items);
-            }}
-          />
-          <Button
-            variant="tonal"
-            size="sm"
-            icon="upload"
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {t.overview.quickDropBtn}
-          </Button>
-          <Button
-            variant="outlined"
-            size="sm"
-            icon="drive_folder_upload"
-            onClick={() => folderInputRef.current?.click()}
-          >
-            {t.overview.quickDropFolderBtn}
-          </Button>
-        </div>
-      </div>
-
       {overviewLoading && !overview ? (
         <div
-          className="surface-section"
+          className="m3-tile m3-tile--hero"
           style={{
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: '14px',
-            padding: '48px',
+            gap: '18px',
+            padding: '64px',
           }}
         >
           <ExpressiveLoader label={t.common.loading} />
-          <span className="md-body-medium">{t.common.loading}</span>
+          <span className="md-title-large">{t.common.loading}</span>
         </div>
       ) : (
-        <div className="overview-grid">
-          {/* Device & OS Specs */}
-          <section className="surface-section col-span-8">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Icon name="smartphone" size={22} />
-              <h2 className="md-title-large">{t.overview.deviceIdentity}</h2>
+        <div className="bento-grid">
+          {/* 1. Expressive Hero Device Identity Tile (Primary Tonal Container) */}
+          <section className="m3-tile m3-tile--primary m3-tile--hero col-span-7" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '20px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+              <span
+                className="chip chip--pill"
+                style={{
+                  background: 'color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent)',
+                  color: 'inherit',
+                }}
+              >
+                <Icon name="verified_user" size={15} filled />
+                {t.overview.readOnlyHint}
+              </span>
+              <IconButton
+                icon="refresh"
+                label={t.common.refresh}
+                disabled={overviewLoading}
+                onClick={() => void refreshOverview()}
+                style={{
+                  background: 'color-mix(in srgb, var(--md-sys-color-primary) 14%, transparent)',
+                  color: 'inherit',
+                }}
+              />
             </div>
-            <div className="spec-list">
-              <SpecItem label={t.overview.manufacturer} value={overview?.manufacturer ?? unavailable} />
-              <SpecItem label={t.overview.brand} value={overview?.brand ?? unavailable} />
-              <SpecItem label={t.overview.model} value={overview?.model ?? unavailable} />
-              <SpecItem label={t.overview.codename} value={overview?.deviceCodename ?? unavailable} mono />
-              <SpecItem
-                label={t.overview.androidVersion}
-                value={
-                  overview?.androidVersion
-                    ? `Android ${overview.androidVersion}${overview.apiLevel ? ` (API ${overview.apiLevel})` : ''}`
-                    : unavailable
-                }
-              />
-              <SpecItem label={t.overview.securityPatch} value={overview?.securityPatch ?? unavailable} mono />
-              <SpecItem label={t.overview.buildId} value={overview?.buildDisplayId ?? unavailable} mono />
-              <SpecItem label={t.overview.primaryAbi} value={overview?.primaryAbi ?? unavailable} mono />
-              <SpecItem
-                label={t.overview.supportedAbis}
-                value={
-                  overview && overview.supportedAbis.length > 0
-                    ? overview.supportedAbis.join(', ')
-                    : unavailable
-                }
-                mono
-              />
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '20px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: '1 1 240px' }}>
+                <span className="md-label-large" style={{ opacity: 0.82, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                  {brandLine || unavailable}
+                </span>
+                <h2 className="md-display-hero" style={{ color: 'inherit', overflowWrap: 'anywhere' }}>
+                  {overview?.model ?? transport.usbProductName ?? unavailable}
+                </h2>
+              </div>
+
+              {/* Expressive 12-sided Cookie Emblem for Android Release & API */}
+              <ShapeEmblem
+                shape="cookie12"
+                size={108}
+                fill="var(--md-sys-color-primary)"
+                color="var(--md-sys-color-on-primary)"
+              >
+                <span className="md-label-small" style={{ opacity: 0.88 }}>
+                  Android
+                </span>
+                <span
+                  style={{
+                    fontFamily: 'var(--md-ref-typeface-brand)',
+                    fontSize: '1.85rem',
+                    fontWeight: 780,
+                    lineHeight: 1.05,
+                    letterSpacing: '-0.03em',
+                  }}
+                >
+                  {overview?.androidVersion ?? '—'}
+                </span>
+                {overview?.apiLevel ? (
+                  <span className="md-label-small tabular" style={{ opacity: 0.86 }}>
+                    API {overview.apiLevel}
+                  </span>
+                ) : null}
+              </ShapeEmblem>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {overview?.deviceCodename ? (
+                <span
+                  className="chip chip--pill mono"
+                  style={{
+                    background: 'color-mix(in srgb, var(--md-sys-color-on-primary-container) 11%, transparent)',
+                    color: 'inherit',
+                  }}
+                >
+                  {overview.deviceCodename}
+                </span>
+              ) : null}
+              {overview?.primaryAbi ? (
+                <span
+                  className="chip chip--pill mono"
+                  style={{
+                    background: 'color-mix(in srgb, var(--md-sys-color-on-primary-container) 11%, transparent)',
+                    color: 'inherit',
+                  }}
+                >
+                  {overview.primaryAbi}
+                </span>
+              ) : null}
+              {overview?.securityPatch ? (
+                <span
+                  className="chip chip--pill tabular"
+                  style={{
+                    background: 'color-mix(in srgb, var(--md-sys-color-on-primary-container) 11%, transparent)',
+                    color: 'inherit',
+                  }}
+                >
+                  <Icon name="security" size={14} />
+                  {overview.securityPatch}
+                </span>
+              ) : null}
             </div>
           </section>
 
-          {/* Hardware Resources: RAM, Storage, Battery */}
-          <section className="surface-section col-span-4" style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Icon name="memory" size={22} />
-              <h2 className="md-title-large">{t.overview.hardwareResources}</h2>
+          {/* 2. Expressive Battery & Power Tile (Warm Tertiary Container + Circular Gauge) */}
+          <section className="m3-tile m3-tile--tertiary m3-tile--hero col-span-5" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '18px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+              <span className="md-label-large" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                <Icon name={isCharging ? 'bolt' : 'battery_std'} size={20} filled />
+                {t.overview.batteryLevel}
+              </span>
+              <span
+                className="chip chip--pill"
+                style={{
+                  background: 'color-mix(in srgb, var(--md-sys-color-tertiary) 18%, transparent)',
+                  color: 'inherit',
+                }}
+              >
+                {pluggedLabel ? `${batteryStatusLabel} · ${pluggedLabel}` : batteryStatusLabel}
+              </span>
             </div>
 
-            {/* RAM */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                <span className="spec-item__label">{t.overview.ram}</span>
-                <span className="md-label-small tabular">
-                  {memory
-                    ? `${memory.availableBytes !== null ? formatBytes(memory.availableBytes) : unavailable} / ${formatBytes(memory.totalBytes)}`
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                <div className="md-display-hero tabular" style={{ color: 'inherit' }}>
+                  {battery?.percent !== null && battery?.percent !== undefined
+                    ? `${battery.percent}%`
                     : unavailable}
-                </span>
+                </div>
+                <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <span className="md-label-small" style={{ opacity: 0.78 }}>{t.overview.batteryTemp}</span>
+                    <span className="md-title-medium tabular">
+                      {battery?.temperatureC !== null && battery?.temperatureC !== undefined
+                        ? `${battery.temperatureC.toFixed(1)} °C`
+                        : unavailable}
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '1px' }}>
+                    <span className="md-label-small" style={{ opacity: 0.78 }}>{t.overview.batteryVoltage}</span>
+                    <span className="md-title-medium tabular">
+                      {battery?.voltageMv ? `${(battery.voltageMv / 1000).toFixed(2)} V` : unavailable}
+                    </span>
+                  </div>
+                </div>
               </div>
-              {ramUsedPct !== null ? <LinearProgress value={ramUsedPct} ariaLabel={t.overview.ram} /> : null}
-            </div>
 
-            {/* Storage */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
-                <span className="spec-item__label">{t.overview.storage}</span>
-                <span className="md-label-small tabular">
-                  {storage
-                    ? `${formatBytes(storage.usedBytes)} / ${formatBytes(storage.totalBytes)}`
-                    : unavailable}
-                </span>
-              </div>
-              {storageUsedPct !== null ? (
-                <LinearProgress value={storageUsedPct} ariaLabel={t.overview.storage} />
+              {battery?.percent !== null && battery?.percent !== undefined ? (
+                <CircularGauge
+                  value={battery.percent}
+                  size={104}
+                  strokeWidth={11}
+                  color="var(--md-sys-color-tertiary)"
+                  trackColor="color-mix(in srgb, var(--md-sys-color-on-tertiary-container) 16%, transparent)"
+                  ariaLabel={t.overview.batteryLevel}
+                >
+                  <Icon
+                    name={isCharging ? 'bolt' : 'battery_horiz_075'}
+                    size={30}
+                    filled
+                  />
+                </CircularGauge>
               ) : null}
+            </div>
+
+            {battery?.percent !== null && battery?.percent !== undefined ? (
+              <LinearProgress
+                value={battery.percent}
+                wavy={isCharging}
+                color="var(--md-sys-color-tertiary)"
+                trackColor="color-mix(in srgb, var(--md-sys-color-on-tertiary-container) 16%, transparent)"
+                ariaLabel={t.overview.batteryLevel}
+              />
+            ) : null}
+          </section>
+
+          {/* 3. Shared Storage Asymmetric Tile (Surface Container High + Expressive Display Metric) */}
+          <section className="m3-tile m3-tile--surface-high col-span-7" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Icon name="hard_drive" size={21} />
+                <span className="md-title-medium">{t.overview.storage}</span>
+              </div>
               {storage ? (
-                <span className="md-body-small tabular">
-                  {t.overview.storageAvailable}: {formatBytes(storage.availableBytes)} ({storage.mountPoint})
+                <span className="md-body-small mono">{storage.mountPoint}</span>
+              ) : null}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px' }}>
+                <span className="md-display-metric">
+                  {storage ? formatBytes(storage.availableBytes) : unavailable}
+                </span>
+                {storage ? (
+                  <span className="md-label-large" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                    {t.overview.storageAvailable}
+                  </span>
+                ) : null}
+              </div>
+              {storage ? (
+                <span className="md-title-small tabular" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                  {formatBytes(storage.usedBytes)} / {formatBytes(storage.totalBytes)}
+                  {storageUsedPct !== null ? ` (${Math.round(storageUsedPct)}%)` : ''}
                 </span>
               ) : null}
             </div>
 
-            {/* Battery */}
+            {storageUsedPct !== null ? (
+              <LinearProgress value={storageUsedPct} ariaLabel={t.overview.storage} />
+            ) : null}
+          </section>
+
+          {/* 4. Memory / RAM Tile (Secondary Eucalyptus-Teal Container) */}
+          <section className="m3-tile m3-tile--secondary col-span-5" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+              <span className="md-title-medium" style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                <Icon name="memory" size={21} />
+                {t.overview.ram}
+              </span>
+              {ramUsedPct !== null ? (
+                <span
+                  className="chip chip--pill tabular"
+                  style={{
+                    background: 'color-mix(in srgb, var(--md-sys-color-secondary) 18%, transparent)',
+                    color: 'inherit',
+                  }}
+                >
+                  {Math.round(ramUsedPct)}%
+                </span>
+              ) : null}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' }}>
+              <span className="md-display-metric" style={{ color: 'inherit' }}>
+                {memory?.availableBytes !== null && memory?.availableBytes !== undefined
+                  ? formatBytes(memory.availableBytes)
+                  : unavailable}
+              </span>
+              {memory ? (
+                <span className="md-label-large tabular" style={{ opacity: 0.8 }}>
+                  / {formatBytes(memory.totalBytes)}
+                </span>
+              ) : null}
+            </div>
+
+            {ramUsedPct !== null ? (
+              <LinearProgress
+                value={ramUsedPct}
+                color="var(--md-sys-color-secondary)"
+                trackColor="color-mix(in srgb, var(--md-sys-color-on-secondary-container) 16%, transparent)"
+                ariaLabel={t.overview.ram}
+              />
+            ) : null}
+          </section>
+
+          {/* 5. Quick Drop Upload Capsule (col-span-5) */}
+          <div
+            className={`quick-drop-zone col-span-5 ${dragActive ? 'quick-drop-zone--active' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={(e) => {
+              if (e.currentTarget === e.target) {
+                setDragActive(false);
+              }
+            }}
+            onDrop={(e) => void handleDrop(e)}
+            data-testid="overview-drop-zone"
+          >
+            <div style={{ display: 'flex', alignItems: 'flex-start', gap: '16px' }}>
+              <ShapeEmblem
+                shape="clover4"
+                size={56}
+                fill="var(--md-sys-color-primary-container)"
+                color="var(--md-sys-color-on-primary-container)"
+              >
+                <Icon name="upload_file" size={24} filled />
+              </ShapeEmblem>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <h3 className="md-title-large">
+                  {dragActive ? t.overview.quickDropActive : t.overview.quickDropTitle}
+                </h3>
+                <p className="md-body-small" style={{ margin: 0, color: dragActive ? 'inherit' : undefined }}>
+                  {t.overview.quickDropDesc}
+                </p>
+              </div>
+            </div>
+
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
-                gap: '12px',
-                paddingTop: '6px',
-                borderTop: '1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)',
+                flex: 1,
+                minHeight: '72px',
+                borderRadius: 'var(--md-sys-shape-corner-large-increased)',
+                background: 'var(--md-sys-color-surface-container)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                padding: '14px 16px',
+                color: 'var(--md-sys-color-on-surface-variant)',
               }}
             >
-              <SpecItem
-                label={t.overview.batteryLevel}
-                value={battery?.percent !== null && battery?.percent !== undefined ? `${battery.percent}%` : unavailable}
-              />
-              <SpecItem
-                label={t.overview.batteryTemp}
-                value={
-                  battery?.temperatureC !== null && battery?.temperatureC !== undefined
-                    ? `${battery.temperatureC.toFixed(1)} °C`
-                    : unavailable
-                }
-              />
-              <SpecItem
-                label={t.overview.batteryStatus}
-                value={pluggedLabel ? `${batteryStatusLabel} (${pluggedLabel})` : batteryStatusLabel}
-              />
-              <SpecItem
-                label={t.overview.batteryVoltage}
-                value={battery?.voltageMv ? `${(battery.voltageMv / 1000).toFixed(2)} V` : unavailable}
-              />
+              <Icon name="cloud_upload" size={26} />
+              <span className="mono md-label-small" style={{ wordBreak: 'break-all', textAlign: 'center' }}>
+                {QUICK_UPLOAD_DIR}/
+              </span>
             </div>
-          </section>
 
-          {/* USB / ADB Session & RSA Key Management */}
-          <section className="surface-section col-span-12">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <Icon name="usb" size={22} />
-                <h2 className="md-title-large">{t.overview.connectionSession}</h2>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <SegmentedButton
-                  ariaLabel={t.connection.keySectionTitle}
-                  value={keyStatus.mode}
-                  onChange={(mode) => void setKeyPersistenceMode(mode)}
-                  options={[
-                    { value: 'session', label: t.connection.keyModeSession },
-                    { value: 'persistent', label: t.connection.keyModePersistent },
-                  ]}
-                />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                hidden
+                onChange={(e) => {
+                  const items = extractInputFiles(e.target.files);
+                  e.target.value = '';
+                  void startQuickUpload(items);
+                }}
+              />
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                hidden
+                {...({ webkitdirectory: '' } as Record<string, string>)}
+                onChange={(e) => {
+                  const items = extractInputFiles(e.target.files);
+                  e.target.value = '';
+                  void startQuickUpload(items);
+                }}
+              />
+              <div className="md-split-btn">
                 <Button
-                  variant="outlined"
+                  variant="filled"
+                  size="sm"
+                  icon="upload"
+                  className="md-split-btn__primary"
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  {t.overview.quickDropBtn}
+                </Button>
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  icon="drive_folder_upload"
+                  className="md-split-btn__secondary"
+                  onClick={() => folderInputRef.current?.click()}
+                >
+                  {t.overview.quickDropFolderBtn}
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* 6. Android 16 Expressive Grouped Details: System Build + USB/ADB Session + RSA Keys (col-span-7) */}
+          <section className="col-span-7 m3-group-list" aria-label={t.overview.connectionSession}>
+            <div className="m3-group-item">
+              <div className="kv-row">
+                <span className="kv-row__label">{t.overview.buildId}</span>
+                <span className="kv-row__value mono" style={{ fontSize: '0.84rem' }}>
+                  {overview?.buildDisplayId ?? unavailable}
+                </span>
+              </div>
+            </div>
+
+            <div className="m3-group-item">
+              <div className="kv-row">
+                <span className="kv-row__label">{t.overview.supportedAbis}</span>
+                <span className="kv-row__value mono" style={{ fontSize: '0.84rem' }}>
+                  {overview && overview.supportedAbis.length > 0
+                    ? overview.supportedAbis.join(', ')
+                    : unavailable}
+                </span>
+              </div>
+            </div>
+
+            <div className="m3-group-item">
+              <div className="kv-row">
+                <span className="kv-row__label">{t.overview.serial} · {t.overview.usbIds}</span>
+                <span className="kv-row__value mono tabular" style={{ fontSize: '0.84rem' }}>
+                  {transport.serial || unavailable}
+                  {transport.vendorId !== null
+                    ? ` · ${formatHexId(transport.vendorId)} / ${formatHexId(transport.productId)}`
+                    : ''}
+                </span>
+              </div>
+            </div>
+
+            <div className="m3-group-item">
+              <div className="kv-row">
+                <span className="kv-row__label">{t.overview.protocol}</span>
+                <span className="kv-row__value mono tabular" style={{ fontSize: '0.84rem' }}>
+                  0x{transport.protocolVersion.toString(16)} · {formatBytes(transport.maxPayloadSize)}
+                </span>
+              </div>
+            </div>
+
+            <div className="m3-group-item" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div className="kv-row">
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                  <span className="md-title-small">{t.connection.keySectionTitle}</span>
+                  <span className="md-body-small mono">
+                    {keyStatus.fingerprint ?? unavailable}
+                  </span>
+                </div>
+                <Button
+                  variant="surface"
                   size="sm"
                   icon="delete_outline"
                   disabled={!keyStatus.hasActiveKey && !keyStatus.hasPersistedKey}
@@ -400,33 +577,16 @@ export function OverviewPage() {
                   {t.connection.clearKeyBtn}
                 </Button>
               </div>
-            </div>
 
-            <div className="spec-list">
-              <SpecItem label={t.overview.serial} value={transport.serial || unavailable} mono />
-              <SpecItem
-                label={t.overview.usbIds}
-                value={
-                  transport.vendorId !== null
-                    ? `${formatHexId(transport.vendorId)} / ${formatHexId(transport.productId)}`
-                    : unavailable
-                }
-                mono
-              />
-              <SpecItem
-                label={t.overview.protocol}
-                value={`0x${transport.protocolVersion.toString(16)} · ${formatBytes(transport.maxPayloadSize)}`}
-                mono
-              />
-              <SpecItem
-                label={t.connection.keyFingerprint}
-                value={keyStatus.fingerprint ?? unavailable}
-                mono
-              />
-              <SpecItem
-                label={t.overview.features}
-                value={transport.features.length > 0 ? transport.features.join(', ') : unavailable}
-                mono
+              <SegmentedButton
+                ariaLabel={t.connection.keySectionTitle}
+                value={keyStatus.mode}
+                tone="tonal"
+                onChange={(mode) => void setKeyPersistenceMode(mode)}
+                options={[
+                  { value: 'session', label: t.connection.keyModeSession, icon: 'timer' },
+                  { value: 'persistent', label: t.connection.keyModePersistent, icon: 'save' },
+                ]}
               />
             </div>
           </section>
@@ -461,17 +621,6 @@ export function OverviewPage() {
       </Dialog>
 
       <ConflictDialog conflict={pendingConflict} />
-    </div>
-  );
-}
-
-function SpecItem({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return (
-    <div className="spec-item">
-      <span className="spec-item__label">{label}</span>
-      <span className={`spec-item__value tabular ${mono ? 'mono' : ''}`} style={mono ? { fontSize: '0.84rem' } : undefined}>
-        {value}
-      </span>
     </div>
   );
 }

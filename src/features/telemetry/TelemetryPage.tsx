@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
   executeVerifiedPackageAction,
@@ -63,6 +63,17 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
     void runScan();
   }, [sessionId, selectedUserId, runScan]);
 
+  const stats = useMemo(() => {
+    const matched = scanResult?.matchedRecords ?? [];
+    return {
+      installed: matched.filter((r) => r.state === 'installed').length,
+      disabled: matched.filter((r) => r.state === 'disabled').length,
+      uninstalled: matched.filter((r) => r.state === 'uninstalled_for_user').length,
+      protectedCount: matched.filter((r) => r.rule.protectedByRom && r.state !== 'not_installed')
+        .length,
+    };
+  }, [scanResult]);
+
   if (!client) {
     return null;
   }
@@ -83,9 +94,9 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   const stateChipClass = (state: PackageInstallState): string => {
     switch (state) {
       case 'installed':
-        return 'chip--warning';
+        return 'chip--tertiary';
       case 'disabled':
-        return 'chip--primary';
+        return 'chip--secondary';
       case 'uninstalled_for_user':
         return 'chip--success';
       case 'not_installed':
@@ -166,69 +177,108 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
     tab === 'matched' ? (scanResult?.matchedRecords ?? []) : (scanResult?.allCatalogRecords ?? []);
   const deviceSummary =
     [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
-  const users = overview?.users ?? [{ id: selectedUserId, name: `User ${selectedUserId}`, running: true }];
+  const users = overview?.users ?? [
+    { id: selectedUserId, name: `User ${selectedUserId}`, running: true },
+  ];
 
   return (
     <div className="page-container" data-testid="telemetry-page">
-      {/* Audit Scope Disclaimer */}
-      <div className="notice-banner notice-banner--info">
-        <Icon name="policy" size={20} filled />
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span>{t.telemetry.disclaimer}</span>
-          {scanResult ? (
-            <span className="md-body-small mono">
-              {t.telemetry.catalogVersion}: {scanResult.catalogVersion} · {scanResult.deviceVendorHint}
-            </span>
-          ) : null}
+      {/* Expressive At-a-Glance Summary Strip */}
+      <div className="telemetry-stats-strip">
+        <div
+          className="telemetry-stat-pill"
+          style={{
+            background: 'var(--md-sys-color-tertiary-container)',
+            color: 'var(--md-sys-color-on-tertiary-container)',
+          }}
+        >
+          <span className="md-label-medium" style={{ opacity: 0.84 }}>
+            {t.telemetry.stateInstalled}
+          </span>
+          <span className="md-display-sm tabular">{stats.installed}</span>
+        </div>
+        <div
+          className="telemetry-stat-pill"
+          style={{
+            background: 'var(--md-sys-color-secondary-container)',
+            color: 'var(--md-sys-color-on-secondary-container)',
+          }}
+        >
+          <span className="md-label-medium" style={{ opacity: 0.84 }}>
+            {t.telemetry.stateDisabled}
+          </span>
+          <span className="md-display-sm tabular">{stats.disabled}</span>
+        </div>
+        <div
+          className="telemetry-stat-pill"
+          style={{
+            background: 'var(--lyxii-color-success-container)',
+            color: 'var(--lyxii-color-on-success-container)',
+          }}
+        >
+          <span className="md-label-medium" style={{ opacity: 0.84 }}>
+            {t.telemetry.stateUninstalled}
+          </span>
+          <span className="md-display-sm tabular">{stats.uninstalled}</span>
+        </div>
+        <div
+          className="telemetry-stat-pill"
+          style={{
+            background: 'var(--md-sys-color-surface-container-high)',
+            color: 'var(--md-sys-color-on-surface)',
+          }}
+        >
+          <span className="md-label-medium" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+            {t.telemetry.verificationProtected}
+          </span>
+          <span className="md-display-sm tabular">{stats.protectedCount}</span>
         </div>
       </div>
 
-      {/* Targeted OEM Protection Notice for OPPO / OnePlus / realme / vivo / iQOO */}
+      {/* Targeted OEM Protection Callout — restrained tonal surface, no visual overload */}
       {scanResult?.hasProtectedOemNotice ? (
-        <div className="notice-banner notice-banner--warning" data-testid="oem-protection-notice">
-          <Icon name="shield" size={22} filled />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-            <strong className="md-title-small">{t.telemetry.protectedOemBannerTitle}</strong>
-            <span>{t.telemetry.protectedOemBannerBody}</span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {onNavigate ? (
-                <Button
-                  variant="tonal"
-                  size="sm"
-                  icon="bolt"
-                  onClick={() => onNavigate('shizuku')}
-                >
-                  {t.nav.shizuku}
-                </Button>
-              ) : null}
-              <a
-                href="https://github.com/Eynnzerr/TelemetryCleaner"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="md-btn md-btn--outlined md-btn--sm"
-              >
-                TelemetryCleaner
-              </a>
-              <a
-                href="https://github.com/iamr0s/Dhizuku"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="md-btn md-btn--outlined md-btn--sm"
-              >
-                Dhizuku
-              </a>
-            </div>
+        <section
+          className="m3-tile m3-tile--surface-high"
+          style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: '10px' }}
+          data-testid="oem-protection-notice"
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <span className="chip chip--pill chip--tertiary">
+              <Icon name="shield" size={15} filled />
+              {t.telemetry.verificationProtected}
+            </span>
+            <strong className="md-title-medium">{t.telemetry.protectedOemBannerTitle}</strong>
           </div>
-        </div>
+          <p className="md-body-small" style={{ margin: 0, color: 'var(--md-sys-color-on-surface)' }}>
+            {t.telemetry.protectedOemBannerBody}
+          </p>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', paddingTop: '2px' }}>
+            {onNavigate ? (
+              <Button variant="tonal" size="sm" icon="bolt" onClick={() => onNavigate('shizuku')}>
+                {t.nav.shizuku}
+              </Button>
+            ) : null}
+            <a
+              href="https://github.com/Eynnzerr/TelemetryCleaner"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md-btn md-btn--surface md-btn--sm"
+            >
+              TelemetryCleaner
+            </a>
+            <a
+              href="https://github.com/iamr0s/Dhizuku"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="md-btn md-btn--surface md-btn--sm"
+            >
+              Dhizuku
+            </a>
+          </div>
+        </section>
       ) : null}
 
-      {/* Recovery Distinction Note */}
-      <div className="notice-banner notice-banner--info" style={{ background: 'var(--md-sys-color-surface-container-low)' }}>
-        <Icon name="info" size={18} />
-        <span className="md-body-small">{t.telemetry.recoveryDistinction}</span>
-      </div>
-
-      {/* Controls Bar */}
+      {/* Controls Row: Connected Button Group + User Selector + Refresh */}
       <div
         style={{
           display: 'flex',
@@ -256,42 +306,48 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
           ]}
         />
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
-            <span className="md-body-small">{t.common.targetUser}:</span>
-            <select
-              className="md-input"
-              style={{ height: '34px', padding: '0 10px' }}
-              value={selectedUserId}
-              onChange={(e) => setSelectedUserId(Number.parseInt(e.target.value, 10))}
-            >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  User {u.id} ({u.name})
-                </option>
-              ))}
-            </select>
-          </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <select
+            className="md-select-pill"
+            aria-label={t.common.targetUser}
+            value={selectedUserId}
+            onChange={(e) => setSelectedUserId(Number.parseInt(e.target.value, 10))}
+          >
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                User {u.id} ({u.name})
+              </option>
+            ))}
+          </select>
           <Button
-            variant="tonal"
+            variant="surface"
             size="sm"
             icon="refresh"
             disabled={loading}
             onClick={() => void runScan()}
+            style={{ height: '38px' }}
           >
             {t.common.refresh}
           </Button>
         </div>
       </div>
 
-      {/* Rules List */}
+      {/* Rules in Android 16 Expressive Grouped List */}
       {loading && !scanResult ? (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '48px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '14px',
+            padding: '56px',
+          }}
+        >
           <ExpressiveLoader label={t.common.loading} />
-          <span className="md-body-medium">{t.common.loading}</span>
+          <span className="md-title-medium">{t.common.loading}</span>
         </div>
       ) : (
-        <div className="item-list">
+        <div className="m3-group-list">
           {records.map((record) => {
             const { rule, state } = record;
             const expanded = expandedRuleIds.has(rule.id);
@@ -308,119 +364,142 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
               rule.supportedActions.includes('restore_existing');
 
             return (
-              <article key={rule.id} className="list-entry" data-testid={`telemetry-rule-${rule.id}`}>
-                <div className="list-entry__main">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                    <h3 className="md-title-medium">{rule.componentName[locale]}</h3>
-                    <span className={`chip ${stateChipClass(state)}`}>{stateLabel(state)}</span>
-                    <span className={`chip ${rule.protectedByRom ? 'chip--error' : 'chip--neutral'}`}>
-                      {verificationLabel(rule.verificationStatus)}
-                    </span>
-                    <span className="chip chip--neutral">{rule.vendorLabel[locale]}</span>
-                    {rule.carriers.length > 0 ? (
-                      rule.carriers.map((c) => (
-                        <span key={c} className="chip chip--tertiary">
+              <article
+                key={rule.id}
+                className="m3-group-item m3-group-item--interactive"
+                data-testid={`telemetry-rule-${rule.id}`}
+              >
+                <div className="list-entry">
+                  <div className="list-entry__main">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                      <h3 className="md-title-large">{rule.componentName[locale]}</h3>
+                      <span className={`chip chip--pill ${stateChipClass(state)}`}>
+                        {stateLabel(state)}
+                      </span>
+                      {rule.protectedByRom ? (
+                        <span className="chip chip--pill chip--error">
+                          {verificationLabel(rule.verificationStatus)}
+                        </span>
+                      ) : (
+                        <span className="chip chip--neutral">
+                          {verificationLabel(rule.verificationStatus)}
+                        </span>
+                      )}
+                      <span className="chip chip--neutral">{rule.vendorLabel[locale]}</span>
+                      {rule.carriers.map((c) => (
+                        <span key={c} className="chip chip--primary">
                           {carrierLabel(c)}
                         </span>
-                      ))
-                    ) : (
-                      <span className="chip chip--neutral">{t.telemetry.oemSystemComponent}</span>
-                    )}
-                    {record.matchReason === 'cross_vendor' ? (
-                      <span className="chip chip--primary">{t.telemetry.reasonCrossVendor}</span>
+                      ))}
+                      {record.matchReason === 'cross_vendor' ? (
+                        <span className="chip chip--secondary">{t.telemetry.reasonCrossVendor}</span>
+                      ) : null}
+                    </div>
+
+                    <div className="mono md-body-small" style={{ color: 'var(--md-sys-color-primary)', fontWeight: 560 }}>
+                      {rule.packageName}
+                    </div>
+
+                    <p className="md-body-small" style={{ margin: 0 }}>
+                      {rule.purpose[locale]}
+                    </p>
+
+                    {expanded ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                          marginTop: '10px',
+                          padding: '14px 16px',
+                          borderRadius: 'var(--md-sys-shape-corner-large)',
+                          background: 'var(--md-sys-color-surface-container-lowest)',
+                        }}
+                      >
+                        <RuleDetailLine
+                          label={t.telemetry.labelVerifiedScope}
+                          text={rule.verifiedScope[locale]}
+                        />
+                        <RuleDetailLine
+                          label={t.telemetry.labelImpact}
+                          text={rule.possibleImpact[locale]}
+                        />
+                        <RuleDetailLine
+                          label={t.telemetry.labelLimitations}
+                          text={rule.knownLimitations[locale]}
+                        />
+                        <RuleDetailLine
+                          label={t.telemetry.labelRecovery}
+                          text={rule.recoveryConditions[locale]}
+                        />
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <span className="md-label-small">{t.telemetry.labelSources}:</span>
+                          {rule.sources.map((src) => (
+                            <a
+                              key={src.url}
+                              href={src.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="md-body-small"
+                            >
+                              {src.label[locale]}
+                            </a>
+                          ))}
+                        </div>
+                      </div>
                     ) : null}
                   </div>
 
-                  <div className="mono md-body-small" style={{ color: 'var(--md-sys-color-on-surface)' }}>
-                    {rule.packageName}
+                  <div className="list-entry__actions">
+                    <Button
+                      variant="text"
+                      size="sm"
+                      icon={expanded ? 'expand_less' : 'expand_more'}
+                      onClick={() => toggleDetails(rule.id)}
+                    >
+                      {t.apps.inspectBtn}
+                    </Button>
+                    {canDisable ? (
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        icon="block"
+                        onClick={() => setPendingAction({ record, action: 'disable_user' })}
+                      >
+                        {t.telemetry.actionDisable}
+                      </Button>
+                    ) : null}
+                    {canEnable ? (
+                      <Button
+                        variant="tonal"
+                        size="sm"
+                        icon="check_circle"
+                        onClick={() => setPendingAction({ record, action: 'enable_user' })}
+                      >
+                        {t.telemetry.actionEnable}
+                      </Button>
+                    ) : null}
+                    {canUninstall ? (
+                      <Button
+                        variant="danger-tonal"
+                        size="sm"
+                        icon="delete"
+                        onClick={() => setPendingAction({ record, action: 'uninstall_user' })}
+                      >
+                        {t.telemetry.actionUninstall}
+                      </Button>
+                    ) : null}
+                    {canRestore ? (
+                      <Button
+                        variant="filled"
+                        size="sm"
+                        icon="restore"
+                        onClick={() => setPendingAction({ record, action: 'restore_existing' })}
+                      >
+                        {t.telemetry.actionRestore}
+                      </Button>
+                    ) : null}
                   </div>
-
-                  <p className="md-body-small" style={{ margin: 0 }}>
-                    {rule.purpose[locale]}
-                  </p>
-
-                  {expanded ? (
-                    <div
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: '8px',
-                        marginTop: '8px',
-                        paddingTop: '10px',
-                        borderTop: '1px solid color-mix(in srgb, var(--md-sys-color-outline-variant) 50%, transparent)',
-                      }}
-                    >
-                      <RuleDetailLine label={t.telemetry.labelVerifiedScope} text={rule.verifiedScope[locale]} />
-                      <RuleDetailLine label={t.telemetry.labelImpact} text={rule.possibleImpact[locale]} />
-                      <RuleDetailLine label={t.telemetry.labelLimitations} text={rule.knownLimitations[locale]} />
-                      <RuleDetailLine label={t.telemetry.labelRecovery} text={rule.recoveryConditions[locale]} />
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                        <span className="md-label-small">{t.telemetry.labelSources}:</span>
-                        {rule.sources.map((src) => (
-                          <a
-                            key={src.url}
-                            href={src.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="md-body-small"
-                          >
-                            {src.label[locale]}
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </div>
-
-                <div className="list-entry__actions">
-                  <Button
-                    variant="text"
-                    size="sm"
-                    icon={expanded ? 'expand_less' : 'expand_more'}
-                    onClick={() => toggleDetails(rule.id)}
-                  >
-                    {expanded ? t.common.hideCommand.replace(/ADB.*/i, '').trim() || 'Details' : t.apps.inspectBtn}
-                  </Button>
-                  {canDisable ? (
-                    <Button
-                      variant="tonal"
-                      size="sm"
-                      icon="block"
-                      onClick={() => setPendingAction({ record, action: 'disable_user' })}
-                    >
-                      {t.telemetry.actionDisable}
-                    </Button>
-                  ) : null}
-                  {canEnable ? (
-                    <Button
-                      variant="tonal"
-                      size="sm"
-                      icon="check_circle"
-                      onClick={() => setPendingAction({ record, action: 'enable_user' })}
-                    >
-                      {t.telemetry.actionEnable}
-                    </Button>
-                  ) : null}
-                  {canUninstall ? (
-                    <Button
-                      variant="danger-tonal"
-                      size="sm"
-                      icon="delete"
-                      onClick={() => setPendingAction({ record, action: 'uninstall_user' })}
-                    >
-                      {t.telemetry.actionUninstall}
-                    </Button>
-                  ) : null}
-                  {canRestore ? (
-                    <Button
-                      variant="filled"
-                      size="sm"
-                      icon="restore"
-                      onClick={() => setPendingAction({ record, action: 'restore_existing' })}
-                    >
-                      {t.telemetry.actionRestore}
-                    </Button>
-                  ) : null}
                 </div>
               </article>
             );
@@ -428,7 +507,28 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
         </div>
       )}
 
-      {/* Action Confirmation Dialog */}
+      {/* Calm Audit & Recovery Footer Notes (clear without cluttering above the fold) */}
+      <div className="m3-group-list">
+        <div className="m3-group-item" style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+          <Icon name="policy" size={19} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+            <span className="md-body-small" style={{ color: 'var(--md-sys-color-on-surface)' }}>
+              {t.telemetry.disclaimer}
+            </span>
+            {scanResult ? (
+              <span className="md-label-small mono" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+                {t.telemetry.catalogVersion}: {scanResult.catalogVersion} · {scanResult.deviceVendorHint}
+              </span>
+            ) : null}
+          </div>
+        </div>
+        <div className="m3-group-item" style={{ display: 'flex', alignItems: 'flex-start', gap: '12px' }}>
+          <Icon name="info" size={19} />
+          <span className="md-body-small">{t.telemetry.recoveryDistinction}</span>
+        </div>
+      </div>
+
+      {/* Confirmation Dialog */}
       <Dialog
         open={Boolean(pendingAction)}
         title={t.telemetry.confirmTitle}
@@ -460,7 +560,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                 <span>{pendingAction.record.rule.knownLimitations[locale]}</span>
               </div>
             ) : null}
-            <div className="spec-list" style={{ marginTop: 0 }}>
+            <div className="spec-list">
               <div className="spec-item">
                 <span className="spec-item__label">{t.common.targetDevice}</span>
                 <span className="spec-item__value">{deviceSummary}</span>
@@ -485,7 +585,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
         ) : null}
       </Dialog>
 
-      {/* Post-Action Verification Result Dialog */}
+      {/* Post-Action Verification Dialog */}
       <Dialog
         open={Boolean(lastResult)}
         title={t.telemetry.resultTitle}
@@ -516,10 +616,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
             </div>
             <CommandPreview command={lastResult.commandPreview} />
             <pre className="terminal-output">
-              {[
-                lastResult.shellResult.stdout.trim(),
-                lastResult.shellResult.stderr.trim(),
-              ]
+              {[lastResult.shellResult.stdout.trim(), lastResult.shellResult.stderr.trim()]
                 .filter(Boolean)
                 .join('\n') || '(no output)'}
             </pre>

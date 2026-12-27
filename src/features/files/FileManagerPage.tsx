@@ -44,6 +44,7 @@ import { Button, IconButton } from '../../components/Button';
 import { CommandPreview } from '../../components/CommandPreview';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
+import { ShapeEmblem } from '../../components/M3Shapes';
 import { ExpressiveLoader } from '../../components/Progress';
 import { SegmentedButton } from '../../components/SegmentedButton';
 import { useI18n } from '../../i18n';
@@ -76,6 +77,16 @@ function iconForEntry(entry: FileEntry): string {
   return 'draft';
 }
 
+function iconBadgeVariant(entry: FileEntry): string {
+  if (entry.type === 'directory') return 'fm-icon-badge--dir';
+  const lower = entry.name.toLowerCase();
+  if (isImageFileName(lower) || /\.(mp4|mkv|webm|mov|mp3|flac|wav)$/.test(lower)) {
+    return 'fm-icon-badge--media';
+  }
+  if (/\.apk$/.test(lower)) return 'fm-icon-badge--apk';
+  return 'fm-icon-badge--file';
+}
+
 export function FileManagerPage() {
   const { locale, t, fmt } = useI18n();
   const { client, overview } = useAdb();
@@ -99,7 +110,6 @@ export function FileManagerPage() {
   const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
-  // Dialog states
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [newFolderName, setNewFolderName] = useState('');
   const [renameTarget, setRenameTarget] = useState<FileEntry | null>(null);
@@ -109,7 +119,6 @@ export function FileManagerPage() {
   const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
   const [busyMutation, setBusyMutation] = useState(false);
 
-  // Image preview modal state
   const [previewEntry, setPreviewEntry] = useState<FileEntry | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -146,7 +155,6 @@ export function FileManagerPage() {
     [client],
   );
 
-  // Reset and load /sdcard whenever device session changes
   const sessionId = client?.transportInfo.sessionId ?? null;
   useEffect(() => {
     if (!sessionId) return;
@@ -155,7 +163,6 @@ export function FileManagerPage() {
     void loadDirectory(DEFAULT_STORAGE_ROOT);
   }, [sessionId, loadDirectory]);
 
-  // Revoke preview object URL cleanly
   useEffect(() => {
     return () => {
       if (previewUrl) {
@@ -183,7 +190,10 @@ export function FileManagerPage() {
       if (sortField === 'mtime') {
         return (a.mtime - b.mtime) * dirMultiplier;
       }
-      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) * dirMultiplier;
+      return (
+        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) *
+        dirMultiplier
+      );
     });
   }, [entries, searchQuery, sortField, sortDir]);
 
@@ -302,7 +312,9 @@ export function FileManagerPage() {
     if (!client || items.length === 0) return;
     const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
     const label =
-      items.length === 1 ? (items[0]?.file.name ?? 'Upload') : fmt(t.files.itemsCount, { count: items.length });
+      items.length === 1
+        ? (items[0]?.file.name ?? 'Upload')
+        : fmt(t.files.itemsCount, { count: items.length });
 
     await runTransfer({
       direction: 'upload',
@@ -372,7 +384,6 @@ export function FileManagerPage() {
       return;
     }
 
-    // Multiple files or directory recursive download -> requires File System Access Directory Picker
     if (!supportsStreamingDirectorySave()) {
       showSnackbar(t.files.streamDirUnsupported, 'error');
       return;
@@ -506,7 +517,8 @@ export function FileManagerPage() {
     return null;
   }
 
-  const deviceSummary = [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
+  const deviceSummary =
+    [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
   const outsideSharedStorage = !isWithinSharedStorage(currentPath);
   const allSelected =
     filteredSortedEntries.length > 0 && selectedPaths.size === filteredSortedEntries.length;
@@ -526,7 +538,6 @@ export function FileManagerPage() {
       onDrop={(e) => void handleDrop(e)}
       data-testid="file-manager-page"
     >
-      {/* Hidden native inputs for file & folder upload */}
       <input
         ref={fileInputRef}
         type="file"
@@ -551,81 +562,15 @@ export function FileManagerPage() {
         }}
       />
 
-      {/* Primary Action Toolbar — switches cleanly in-place to Contextual Selection Bar (zero vertical layout shift) */}
-      {selectedEntries.length > 0 ? (
-        <div
-          className="fm-toolbar fm-selection-bar"
-          style={{ minHeight: '62px' }}
-          data-testid="fm-selection-bar"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <IconButton
-              icon="close"
-              label={t.common.deselectAll}
-              size={18}
-              onClick={() => setSelectedPaths(new Set())}
-              style={{ color: 'inherit' }}
-            />
-            <strong className="md-title-small">
-              {fmt(t.files.selectedCount, { count: selectedEntries.length })}
-            </strong>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-            <Button
-              variant="filled"
-              size="sm"
-              icon="download"
-              onClick={() => void handleDownloadTargets(selectedEntries)}
-            >
-              {t.files.download}
-            </Button>
-            <Button
-              variant="tonal"
-              size="sm"
-              icon="content_copy"
-              onClick={() => setClipboard({ mode: 'copy', entries: selectedEntries })}
-            >
-              {t.files.copy}
-            </Button>
-            <Button
-              variant="tonal"
-              size="sm"
-              icon="drive_file_move"
-              onClick={() => setClipboard({ mode: 'move', entries: selectedEntries })}
-            >
-              {t.files.move}
-            </Button>
-            {selectedEntries.length === 1 && selectedEntries[0] ? (
-              <Button
-                variant="tonal"
-                size="sm"
-                icon="edit"
-                onClick={() => {
-                  const target = selectedEntries[0]!;
-                  setRenameTarget(target);
-                  setRenameDraft(target.name);
-                }}
-              >
-                {t.files.rename}
-              </Button>
-            ) : null}
-            <Button
-              variant="danger"
-              size="sm"
-              icon="delete"
-              onClick={() => setDeleteTargets(selectedEntries)}
-            >
-              {t.files.delete}
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <div className="fm-toolbar" style={{ minHeight: '62px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+      {/* Desktop Action Toolbar (Expressive Split Upload + Surface New Folder + Connected View Toggle) */}
+      <div className="fm-toolbar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div className="md-split-btn">
             <Button
               variant="filled"
               size="sm"
               icon="upload"
+              className="md-split-btn__primary"
               onClick={() => fileInputRef.current?.click()}
             >
               {t.files.uploadFiles}
@@ -634,61 +579,63 @@ export function FileManagerPage() {
               variant="tonal"
               size="sm"
               icon="drive_folder_upload"
+              className="md-split-btn__secondary"
               onClick={() => folderInputRef.current?.click()}
             >
               {t.files.uploadFolder}
             </Button>
-            <Button
-              variant="outlined"
-              size="sm"
-              icon="create_new_folder"
-              onClick={() => {
-                setNewFolderName('');
-                setNewFolderOpen(true);
-              }}
-              data-testid="fm-new-folder-btn"
-            >
-              {t.files.newFolder}
-            </Button>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <div className="search-field">
-              <Icon name="search" size={18} className="search-field__icon" />
-              <input
-                type="text"
-                className="search-field__input"
-                placeholder={t.files.searchPlaceholder}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label={t.files.searchPlaceholder}
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  className="search-field__clear"
-                  aria-label={t.common.clear}
-                  onClick={() => setSearchQuery('')}
-                >
-                  <Icon name="close" size={16} />
-                </button>
-              ) : null}
-            </div>
-
-            <SegmentedButton
-              ariaLabel="View mode"
-              value={viewMode}
-              onChange={setViewMode}
-              options={[
-                { value: 'list', label: t.files.viewList, icon: 'view_list' },
-                { value: 'grid', label: t.files.viewGrid, icon: 'grid_view' },
-              ]}
-            />
-          </div>
+          <Button
+            variant="surface"
+            size="sm"
+            icon="create_new_folder"
+            onClick={() => {
+              setNewFolderName('');
+              setNewFolderOpen(true);
+            }}
+            data-testid="fm-new-folder-btn"
+          >
+            {t.files.newFolder}
+          </Button>
         </div>
-      )}
 
-      {/* Navigation & Breadcrumb Bar */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div className="search-field">
+            <Icon name="search" size={18} className="search-field__icon" />
+            <input
+              type="text"
+              className="search-field__input"
+              placeholder={t.files.searchPlaceholder}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label={t.files.searchPlaceholder}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                className="search-field__clear"
+                aria-label={t.common.clear}
+                onClick={() => setSearchQuery('')}
+              >
+                <Icon name="close" size={16} />
+              </button>
+            ) : null}
+          </div>
+
+          <SegmentedButton
+            ariaLabel="View mode"
+            value={viewMode}
+            tone="tonal"
+            onChange={setViewMode}
+            options={[
+              { value: 'list', label: t.files.viewList, icon: 'view_list' },
+              { value: 'grid', label: t.files.viewGrid, icon: 'grid_view' },
+            ]}
+          />
+        </div>
+      </div>
+
+      {/* Breadcrumb & Path Bar */}
       <div className="fm-pathbar">
         <IconButton
           icon="arrow_upward"
@@ -721,7 +668,7 @@ export function FileManagerPage() {
             <input
               type="text"
               className="md-input mono"
-              style={{ flex: 1, height: '32px' }}
+              style={{ flex: 1, height: '34px' }}
               value={pathDraft}
               autoFocus
               onChange={(e) => setPathDraft(e.target.value)}
@@ -757,12 +704,11 @@ export function FileManagerPage() {
             setEditingPath(true);
           }}
         />
-        <span className="md-body-small tabular" style={{ whiteSpace: 'nowrap' }}>
+        <span className="chip chip--pill chip--neutral tabular">
           {fmt(t.files.itemsCount, { count: filteredSortedEntries.length })}
         </span>
       </div>
 
-      {/* Warning when outside shared internal storage */}
       {outsideSharedStorage ? (
         <div className="notice-banner notice-banner--warning" style={{ borderRadius: 0 }}>
           <Icon name="warning" size={18} filled />
@@ -770,7 +716,6 @@ export function FileManagerPage() {
         </div>
       ) : null}
 
-      {/* Clipboard bar */}
       {clipboard ? (
         <div
           className="notice-banner notice-banner--info"
@@ -778,7 +723,6 @@ export function FileManagerPage() {
             borderRadius: 0,
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderBottom: '1px solid var(--md-sys-color-outline-variant)',
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -811,14 +755,22 @@ export function FileManagerPage() {
       {/* Main Directory Listing Area */}
       <div className="fm-content">
         {loading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '56px', gap: '14px' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '64px',
+              gap: '16px',
+            }}
+          >
             <ExpressiveLoader label={t.common.loading} />
-            <span className="md-body-medium">{t.common.loading}</span>
+            <span className="md-title-medium">{t.common.loading}</span>
           </div>
         ) : dirError ? (
-          <div className="notice-banner notice-banner--error">
+          <div className="notice-banner notice-banner--error" style={{ margin: '12px 0' }}>
             <Icon name="error" size={20} filled />
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               <span>{dirError}</span>
               <div>
                 <Button variant="outlined" size="sm" onClick={() => void loadDirectory(currentPath)}>
@@ -828,9 +780,27 @@ export function FileManagerPage() {
             </div>
           </div>
         ) : filteredSortedEntries.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '64px 20px', color: 'var(--md-sys-color-on-surface-variant)' }}>
-            <Icon name="folder_open" size={44} />
-            <p className="md-body-medium">{searchQuery ? t.common.noResults : t.files.emptyDir}</p>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '72px 20px',
+              color: 'var(--md-sys-color-on-surface-variant)',
+            }}
+          >
+            <ShapeEmblem
+              shape="clover4"
+              size={68}
+              fill="var(--md-sys-color-surface-container-high)"
+              color="var(--md-sys-color-on-surface-variant)"
+            >
+              <Icon name="folder_open" size={30} />
+            </ShapeEmblem>
+            <p className="md-body-medium" style={{ margin: 0 }}>
+              {searchQuery ? t.common.noResults : t.files.emptyDir}
+            </p>
           </div>
         ) : viewMode === 'list' ? (
           <table className="fm-table">
@@ -889,7 +859,7 @@ export function FileManagerPage() {
                     ) : null}
                   </button>
                 </th>
-                <th style={{ width: '130px', textAlign: 'right' }}>{t.files.colActions}</th>
+                <th style={{ width: '140px', textAlign: 'right' }}>{t.files.colActions}</th>
               </tr>
             </thead>
             <tbody>
@@ -912,25 +882,20 @@ export function FileManagerPage() {
                       />
                     </td>
                     <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                        <Icon
-                          name={iconForEntry(entry)}
-                          size={21}
-                          filled={entry.type === 'directory'}
-                          className={
-                            entry.type === 'directory'
-                              ? 'fm-icon--dir'
-                              : previewable
-                                ? 'fm-icon--media'
-                                : 'fm-icon--file'
-                          }
-                        />
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                        <span className={`fm-icon-badge ${iconBadgeVariant(entry)}`}>
+                          <Icon
+                            name={iconForEntry(entry)}
+                            size={19}
+                            filled={entry.type === 'directory'}
+                          />
+                        </span>
                         <span
                           style={{
                             overflow: 'hidden',
                             textOverflow: 'ellipsis',
                             whiteSpace: 'nowrap',
-                            fontWeight: entry.type === 'directory' ? 580 : 450,
+                            fontWeight: entry.type === 'directory' ? 620 : 470,
                           }}
                           title={entry.name}
                         >
@@ -938,10 +903,10 @@ export function FileManagerPage() {
                         </span>
                       </div>
                     </td>
-                    <td className="tabular md-body-small">
+                    <td className="tabular md-body-small" style={{ color: selected ? 'inherit' : undefined }}>
                       {entry.type === 'directory' ? '—' : formatBytes(entry.size)}
                     </td>
-                    <td className="tabular md-body-small">
+                    <td className="tabular md-body-small" style={{ color: selected ? 'inherit' : undefined }}>
                       {formatTimestamp(entry.mtime, locale)}
                     </td>
                     <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
@@ -1000,23 +965,21 @@ export function FileManagerPage() {
                     }
                   }}
                 >
-                  <Icon
-                    name={iconForEntry(entry)}
-                    size={38}
-                    filled={entry.type === 'directory'}
-                    className={
-                      entry.type === 'directory'
-                        ? 'fm-icon--dir'
-                        : isImageFileName(entry.name)
-                          ? 'fm-icon--media'
-                          : 'fm-icon--file'
-                    }
-                  />
+                  <span
+                    className={`fm-icon-badge ${iconBadgeVariant(entry)}`}
+                    style={{ width: '52px', height: '52px', borderRadius: 'var(--md-sys-shape-corner-large)' }}
+                  >
+                    <Icon
+                      name={iconForEntry(entry)}
+                      size={28}
+                      filled={entry.type === 'directory'}
+                    />
+                  </span>
                   <span
                     className="md-body-small"
                     style={{
                       color: 'inherit',
-                      fontWeight: entry.type === 'directory' ? 600 : 480,
+                      fontWeight: entry.type === 'directory' ? 620 : 500,
                       width: '100%',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
@@ -1036,19 +999,90 @@ export function FileManagerPage() {
         )}
       </div>
 
-      {/* Drag & drop overlay */}
-      {dragActive ? (
-        <div className="fm-drop-overlay">
-          <Icon name="cloud_upload" size={48} filled />
-          <strong className="md-title-large">{t.files.dropOverlayTitle}</strong>
-          <span className="md-body-small" style={{ color: 'inherit' }}>
-            {t.files.dropOverlaySub}
-          </span>
-          <span className="mono md-label-small">{currentPath}</span>
+      {/* Official M3 Expressive Floating Vibrant Toolbar + Offset Delete Orbiter (zero layout shift!) */}
+      {selectedEntries.length > 0 ? (
+        <div className="m3-floating-toolbar-dock" data-testid="fm-selection-bar">
+          <div className="m3-floating-toolbar">
+            <IconButton
+              icon="close"
+              label={t.common.deselectAll}
+              size={18}
+              onClick={() => setSelectedPaths(new Set())}
+              style={{ color: 'inherit' }}
+            />
+            <strong className="md-label-large" style={{ paddingRight: '6px' }}>
+              {fmt(t.files.selectedCount, { count: selectedEntries.length })}
+            </strong>
+            <Button
+              variant="filled"
+              size="sm"
+              icon="download"
+              onClick={() => void handleDownloadTargets(selectedEntries)}
+            >
+              {t.files.download}
+            </Button>
+            <IconButton
+              icon="content_copy"
+              label={t.files.copy}
+              size={19}
+              onClick={() => setClipboard({ mode: 'copy', entries: selectedEntries })}
+              style={{ color: 'inherit' }}
+            />
+            <IconButton
+              icon="drive_file_move"
+              label={t.files.move}
+              size={19}
+              onClick={() => setClipboard({ mode: 'move', entries: selectedEntries })}
+              style={{ color: 'inherit' }}
+            />
+            {selectedEntries.length === 1 && selectedEntries[0] ? (
+              <IconButton
+                icon="edit"
+                label={t.files.rename}
+                size={19}
+                onClick={() => {
+                  const target = selectedEntries[0]!;
+                  setRenameTarget(target);
+                  setRenameDraft(target.name);
+                }}
+                style={{ color: 'inherit' }}
+              />
+            ) : null}
+          </div>
+
+          <button
+            type="button"
+            className="m3-floating-orbiter"
+            onClick={() => setDeleteTargets(selectedEntries)}
+          >
+            <Icon name="delete" size={19} filled />
+            <span>{t.files.delete}</span>
+          </button>
         </div>
       ) : null}
 
-      {/* New Folder Dialog */}
+      {/* Drag & Drop Overlay */}
+      {dragActive ? (
+        <div className="fm-drop-overlay">
+          <ShapeEmblem
+            shape="cookie12"
+            size={84}
+            fill="var(--md-sys-color-primary)"
+            color="var(--md-sys-color-on-primary)"
+          >
+            <Icon name="cloud_upload" size={38} filled />
+          </ShapeEmblem>
+          <strong className="md-headline-small">{t.files.dropOverlayTitle}</strong>
+          <span className="md-body-small" style={{ color: 'inherit' }}>
+            {t.files.dropOverlaySub}
+          </span>
+          <span className="chip chip--pill mono" style={{ background: 'color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent)', color: 'inherit' }}>
+            {currentPath}
+          </span>
+        </div>
+      ) : null}
+
+      {/* Dialogs */}
       <Dialog
         open={newFolderOpen}
         title={t.files.newFolderTitle}
@@ -1089,7 +1123,6 @@ export function FileManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Rename Dialog */}
       <Dialog
         open={Boolean(renameTarget)}
         title={t.files.renameTitle}
@@ -1130,7 +1163,6 @@ export function FileManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Delete Confirmation Dialog */}
       <Dialog
         open={Boolean(deleteTargets)}
         title={t.files.deleteTitle}
@@ -1159,7 +1191,6 @@ export function FileManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Paste Confirmation Dialog */}
       <Dialog
         open={pasteConfirmOpen && Boolean(clipboard)}
         title={t.files.pasteConfirmTitle}
@@ -1191,7 +1222,6 @@ export function FileManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Bounded Image Preview Modal */}
       <Dialog
         open={Boolean(previewEntry)}
         title={previewEntry ? `${t.files.previewTitle} — ${previewEntry.name}` : t.files.previewTitle}
@@ -1216,7 +1246,7 @@ export function FileManagerPage() {
         }
       >
         {previewLoading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '40px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '44px' }}>
             <ExpressiveLoader label={t.files.previewLoading} />
             <span className="md-body-medium">{t.files.previewLoading}</span>
           </div>
@@ -1226,11 +1256,19 @@ export function FileManagerPage() {
             <span>{previewError}</span>
           </div>
         ) : previewUrl ? (
-          <div style={{ display: 'flex', justifyContent: 'center', background: 'var(--md-sys-color-surface-container-lowest)', borderRadius: 'var(--md-sys-shape-corner-large)', padding: '12px' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'center',
+              background: 'var(--md-sys-color-surface-container-lowest)',
+              borderRadius: 'var(--md-sys-shape-corner-large-increased)',
+              padding: '14px',
+            }}
+          >
             <img
               src={previewUrl}
               alt={previewEntry?.name ?? ''}
-              style={{ maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: '8px' }}
+              style={{ maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: '12px' }}
             />
           </div>
         ) : null}

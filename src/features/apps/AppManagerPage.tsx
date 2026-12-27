@@ -24,6 +24,7 @@ import { Button } from '../../components/Button';
 import { CommandPreview } from '../../components/CommandPreview';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
+import { ShapeEmblem } from '../../components/M3Shapes';
 import { ExpressiveLoader, LinearProgress } from '../../components/Progress';
 import { SegmentedButton } from '../../components/SegmentedButton';
 import { useI18n } from '../../i18n';
@@ -45,11 +46,9 @@ export function AppManagerPage() {
   const [category, setCategory] = useState<AppCategoryTab>('user');
   const [searchQuery, setSearchQuery] = useState('');
 
-  // Inspect details modal
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailData, setDetailData] = useState<PackageMetadata | null>(null);
 
-  // Confirm package action
   const [pendingAction, setPendingAction] = useState<{
     entry: PackageInventoryEntry;
     action: PackageActionKind;
@@ -57,7 +56,6 @@ export function AppManagerPage() {
   const [executing, setExecuting] = useState(false);
   const [lastResult, setLastResult] = useState<VerifiedPackageActionResult | null>(null);
 
-  // APK / Split APK install dialog
   const [installOpen, setInstallOpen] = useState(false);
   const [installFiles, setInstallFiles] = useState<File[]>([]);
   const [allowDowngrade, setAllowDowngrade] = useState(false);
@@ -248,13 +246,15 @@ export function AppManagerPage() {
     }
   };
 
-  const users = overview?.users ?? [{ id: selectedUserId, name: `User ${selectedUserId}`, running: true }];
+  const users = overview?.users ?? [
+    { id: selectedUserId, name: `User ${selectedUserId}`, running: true },
+  ];
   const deviceSummary =
     [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
 
   return (
     <div className="page-container" data-testid="apps-page">
-      {/* Toolbar */}
+      {/* Primary Category Connected Group + Install Action */}
       <div
         style={{
           display: 'flex',
@@ -287,15 +287,17 @@ export function AppManagerPage() {
               setInstallOpen(true);
             }}
             data-testid="apps-install-btn"
+            style={{ height: '38px' }}
           >
             {t.apps.installApkBtn}
           </Button>
           <Button
-            variant="tonal"
+            variant="surface"
             size="sm"
             icon="refresh"
             disabled={loading}
             onClick={() => void loadInventory()}
+            style={{ height: '38px' }}
           >
             {t.common.refresh}
           </Button>
@@ -312,7 +314,7 @@ export function AppManagerPage() {
           flexWrap: 'wrap',
         }}
       >
-        <div className="search-field" style={{ flex: '1 1 260px', maxWidth: '420px' }}>
+        <div className="search-field" style={{ flex: '1 1 260px', maxWidth: '440px' }}>
           <Icon name="search" size={18} className="search-field__icon" />
           <input
             type="text"
@@ -334,114 +336,147 @@ export function AppManagerPage() {
           ) : null}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.85rem' }}>
-            <span className="md-body-small">{t.common.targetUser}:</span>
-            <select
-              className="md-input"
-              style={{ height: '34px', padding: '0 10px' }}
-              value={selectedUserId}
-              onChange={(e) => setSelectedUserId(Number.parseInt(e.target.value, 10))}
-            >
-              {users.map((u) => (
-                <option key={u.id} value={u.id}>
-                  User {u.id} ({u.name})
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="md-body-small tabular">
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <select
+            className="md-select-pill"
+            aria-label={t.common.targetUser}
+            value={selectedUserId}
+            onChange={(e) => setSelectedUserId(Number.parseInt(e.target.value, 10))}
+          >
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>
+                User {u.id} ({u.name})
+              </option>
+            ))}
+          </select>
+          <span className="chip chip--pill chip--neutral tabular">
             {fmt(t.apps.countShown, { count: filteredEntries.length })}
           </span>
         </div>
       </div>
 
-      {/* Packages List */}
+      {/* Packages in Android 16 Grouped List */}
       {loading && !inventory ? (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '48px' }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '14px',
+            padding: '56px',
+          }}
+        >
           <ExpressiveLoader label={t.common.loading} />
-          <span className="md-body-medium">{t.common.loading}</span>
+          <span className="md-title-medium">{t.common.loading}</span>
         </div>
       ) : filteredEntries.length === 0 ? (
-        <div className="surface-section" style={{ textAlign: 'center', padding: '48px' }}>
+        <div
+          className="m3-tile"
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '12px',
+            padding: '56px 24px',
+          }}
+        >
+          <ShapeEmblem
+            shape="clover4"
+            size={64}
+            fill="var(--md-sys-color-surface-container-highest)"
+            color="var(--md-sys-color-on-surface-variant)"
+          >
+            <Icon name="apps" size={28} />
+          </ShapeEmblem>
           <span className="md-body-medium">{t.common.noResults}</span>
         </div>
       ) : (
-        <div className="item-list">
+        <div className="m3-group-list">
           {filteredEntries.map((entry) => (
-            <div key={entry.packageName} className="list-entry" style={{ alignItems: 'center' }}>
-              <div className="list-entry__main">
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                  <span className="mono md-title-small">{entry.packageName}</span>
-                  <span className={`chip ${entry.isSystem ? 'chip--tertiary' : 'chip--neutral'}`}>
-                    {entry.isSystem ? t.apps.tabSystem : t.apps.tabUser}
-                  </span>
-                  {entry.state === 'disabled' ? (
-                    <span className="chip chip--warning">{t.apps.tabDisabled}</span>
-                  ) : entry.state === 'uninstalled_for_user' ? (
-                    <span className="chip chip--neutral">{t.telemetry.stateUninstalled}</span>
-                  ) : null}
+            <div key={entry.packageName} className="m3-group-item m3-group-item--interactive">
+              <div className="list-entry" style={{ alignItems: 'center' }}>
+                <div className="list-entry__main">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <span
+                      className={`fm-icon-badge ${
+                        entry.isSystem ? 'fm-icon-badge--media' : 'fm-icon-badge--apk'
+                      }`}
+                    >
+                      <Icon name={entry.isSystem ? 'settings_applications' : 'android'} size={18} />
+                    </span>
+                    <span className="mono md-title-small">{entry.packageName}</span>
+                    <span className={`chip ${entry.isSystem ? 'chip--tertiary' : 'chip--neutral'}`}>
+                      {entry.isSystem ? t.apps.tabSystem : t.apps.tabUser}
+                    </span>
+                    {entry.state === 'disabled' ? (
+                      <span className="chip chip--pill chip--warning">{t.apps.tabDisabled}</span>
+                    ) : entry.state === 'uninstalled_for_user' ? (
+                      <span className="chip chip--pill chip--neutral">
+                        {t.telemetry.stateUninstalled}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
-              </div>
 
-              <div className="list-entry__actions">
-                <Button
-                  variant="text"
-                  size="sm"
-                  icon="info"
-                  onClick={() => void handleInspect(entry.packageName)}
-                >
-                  {t.apps.inspectBtn}
-                </Button>
-                {entry.state !== 'uninstalled_for_user' ? (
+                <div className="list-entry__actions">
                   <Button
-                    variant="outlined"
+                    variant="text"
                     size="sm"
-                    icon="download"
-                    onClick={() => void handleExtractApk(entry.packageName)}
+                    icon="info"
+                    onClick={() => void handleInspect(entry.packageName)}
                   >
-                    {t.apps.extractBtn}
+                    {t.apps.inspectBtn}
                   </Button>
-                ) : null}
-                {entry.state === 'installed' ? (
-                  <Button
-                    variant="tonal"
-                    size="sm"
-                    icon="block"
-                    onClick={() => setPendingAction({ entry, action: 'disable_user' })}
-                  >
-                    {t.apps.disableBtn}
-                  </Button>
-                ) : null}
-                {entry.state === 'disabled' ? (
-                  <Button
-                    variant="tonal"
-                    size="sm"
-                    icon="check_circle"
-                    onClick={() => setPendingAction({ entry, action: 'enable_user' })}
-                  >
-                    {t.apps.enableBtn}
-                  </Button>
-                ) : null}
-                {entry.state === 'uninstalled_for_user' ? (
-                  <Button
-                    variant="filled"
-                    size="sm"
-                    icon="restore"
-                    onClick={() => setPendingAction({ entry, action: 'restore_existing' })}
-                  >
-                    {t.apps.restoreBtn}
-                  </Button>
-                ) : (
-                  <Button
-                    variant="danger-tonal"
-                    size="sm"
-                    icon="delete"
-                    onClick={() => setPendingAction({ entry, action: 'uninstall_user' })}
-                  >
-                    {t.apps.uninstallBtn}
-                  </Button>
-                )}
+                  {entry.state !== 'uninstalled_for_user' ? (
+                    <Button
+                      variant="surface"
+                      size="sm"
+                      icon="download"
+                      onClick={() => void handleExtractApk(entry.packageName)}
+                    >
+                      {t.apps.extractBtn}
+                    </Button>
+                  ) : null}
+                  {entry.state === 'installed' ? (
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="block"
+                      onClick={() => setPendingAction({ entry, action: 'disable_user' })}
+                    >
+                      {t.apps.disableBtn}
+                    </Button>
+                  ) : null}
+                  {entry.state === 'disabled' ? (
+                    <Button
+                      variant="tonal"
+                      size="sm"
+                      icon="check_circle"
+                      onClick={() => setPendingAction({ entry, action: 'enable_user' })}
+                    >
+                      {t.apps.enableBtn}
+                    </Button>
+                  ) : null}
+                  {entry.state === 'uninstalled_for_user' ? (
+                    <Button
+                      variant="filled"
+                      size="sm"
+                      icon="restore"
+                      onClick={() => setPendingAction({ entry, action: 'restore_existing' })}
+                    >
+                      {t.apps.restoreBtn}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="danger-tonal"
+                      size="sm"
+                      icon="delete"
+                      onClick={() => setPendingAction({ entry, action: 'uninstall_user' })}
+                    >
+                      {t.apps.uninstallBtn}
+                    </Button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -470,7 +505,7 @@ export function AppManagerPage() {
         }
       >
         {detailLoading ? (
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '12px', padding: '24px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '14px', padding: '28px' }}>
             <ExpressiveLoader label={t.common.loading} />
             <span>{t.common.loading}</span>
           </div>
@@ -505,7 +540,7 @@ export function AppManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Action Confirm Dialog (with extra warning for System apps) */}
+      {/* Action Confirmation Dialog */}
       <Dialog
         open={Boolean(pendingAction)}
         title={t.telemetry.confirmTitle}
@@ -538,7 +573,7 @@ export function AppManagerPage() {
                 {t.apps.normalConfirmNote}
               </p>
             )}
-            <div className="spec-list" style={{ marginTop: 0 }}>
+            <div className="spec-list">
               <div className="spec-item">
                 <span className="spec-item__label">{t.common.targetDevice}</span>
                 <span className="spec-item__value">{deviceSummary}</span>
@@ -598,7 +633,7 @@ export function AppManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Install APK / Split APK Dialog */}
+      {/* Install APK / Split APK Dialog with Wavy Linear Progress */}
       <Dialog
         open={installOpen}
         title={t.apps.installModalTitle}
@@ -676,7 +711,7 @@ export function AppManagerPage() {
         </label>
 
         {installProgress ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span className="md-body-small tabular">
               {fmt(t.apps.installingStage, {
                 done: installProgress.fileIndex + 1,
@@ -686,6 +721,7 @@ export function AppManagerPage() {
               {formatBytes(installProgress.totalBytes)})
             </span>
             <LinearProgress
+              wavy
               value={
                 installProgress.totalBytes > 0
                   ? (installProgress.transferredBytes / installProgress.totalBytes) * 100

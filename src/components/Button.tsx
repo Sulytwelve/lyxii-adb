@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 export type ButtonVariant =
   | 'filled'
   | 'tonal'
+  | 'surface'
   | 'outlined'
   | 'text'
   | 'danger'
@@ -34,7 +35,7 @@ export function Button({
       className={`md-btn md-btn--${variant} ${sizeClass} ${className}`.trim()}
       {...rest}
     >
-      {icon ? <Icon name={icon} size={size === 'sm' ? 17 : 19} /> : null}
+      {icon ? <Icon name={icon} size={size === 'sm' ? 17 : size === 'lg' ? 21 : 19} /> : null}
       {children}
     </button>
   );
