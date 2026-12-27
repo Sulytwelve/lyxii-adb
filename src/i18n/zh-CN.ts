@@ -211,6 +211,7 @@ export const zhCN = {
     completed: '已完成',
     failed: '失败',
     cancelled: '已取消',
+    skipped: '已跳过 {count} 个文件',
     queued: '等待中',
     filesProgress: '{done} / {total} 个文件',
     etaLabel: '剩余',

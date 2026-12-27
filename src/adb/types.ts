@@ -145,6 +145,7 @@ export type TransferStatus =
   | 'cancelled';
 
 export interface TransferTask {
+  skipped?: number;
   id: string;
   sessionId: string;
   direction: TransferDirection;

@@ -213,6 +213,7 @@ export const en: TranslationSchema = {
     completed: 'Completed',
     failed: 'Failed',
     cancelled: 'Cancelled',
+    skipped: 'Skipped {count} files',
     queued: 'Queued',
     filesProgress: '{done} / {total} files',
     etaLabel: 'ETA',

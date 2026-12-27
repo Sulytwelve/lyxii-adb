@@ -140,6 +140,7 @@ export function AppManagerPage() {
       const fileEntries: FileEntry[] = [];
       for (const apkPath of meta.apkPaths) {
         const stat = await client.stat(apkPath);
+        if (!stat || stat.type !== 'file') throw new Error(t.common.unavailable);
         fileEntries.push({
           name:
             meta.apkPaths.length === 1
@@ -164,7 +165,7 @@ export function AppManagerPage() {
             throw err;
           }
         }
-        await runTransfer({
+        const saved = await runTransfer({
           direction: 'download',
           label: target.name,
           destination: saveHandle ? saveHandle.name : target.name,
@@ -177,7 +178,7 @@ export function AppManagerPage() {
             });
           },
         });
-        showSnackbar(t.apps.extractSuccess);
+        if (saved) showSnackbar(t.apps.extractSuccess);
         return;
       }
 
@@ -186,20 +187,20 @@ export function AppManagerPage() {
         return;
       }
       const dirHandle = await window.showDirectoryPicker!({ mode: 'readwrite' });
-      await runTransfer({
+      const saved = await runTransfer({
         direction: 'download',
         label: `${pkgName} (${fileEntries.length} APKs)`,
         destination: dirHandle.name,
         totalFiles: fileEntries.length,
         totalBytes: fileEntries.reduce((s, f) => s + f.size, 0),
-        runner: async ({ signal, reportProgress }) => {
-          await downloadEntriesToDirectory(client, fileEntries, dirHandle, {
+        runner: async ({ signal, reportProgress, resolveConflict }) => {
+          return downloadEntriesToDirectory(client, fileEntries, dirHandle, {
             signal,
             onProgress: reportProgress,
-          });
+          }, resolveConflict);
         },
       });
-      showSnackbar(t.apps.extractSuccess);
+      if (saved) showSnackbar(t.apps.extractSuccess);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         return;

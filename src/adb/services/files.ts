@@ -114,7 +114,8 @@ async function readWebkitEntryTree(
   entry: WebkitEntryLike,
   prefix = '',
 ): Promise<LocalUploadItem[]> {
-  const safeName = entry.name.replace(/[/\\]/g, '_');
+  if (!validateEntryName(entry.name).valid) throw new AdbAppError('INVALID_PATH', 'Invalid dropped name.');
+  const safeName = entry.name;
   const currentRel = prefix ? `${prefix}/${safeName}` : safeName;
 
   if (entry.isFile && entry.file) {
@@ -194,7 +195,7 @@ export async function extractDroppedUploadItems(
     const file = files[i];
     if (file) {
       const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      items.push({ file, relativePath: rel.replace(/\\/g, '/') });
+      items.push({ file, relativePath: rel });
     }
   }
   return items;
@@ -211,7 +212,7 @@ export function extractInputFiles(fileList: FileList | null): LocalUploadItem[] 
       continue;
     }
     const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-    items.push({ file, relativePath: rel.replace(/\\/g, '/') });
+    items.push({ file, relativePath: rel });
   }
   return items;
 }
@@ -219,6 +220,33 @@ export function extractInputFiles(fileList: FileList | null): LocalUploadItem[] 
 export async function listDirectory(client: DeviceClient, dirPath: string): Promise<FileEntry[]> {
   const normalized = normalizeDevicePath(dirPath);
   return client.listDir(normalized);
+}
+
+// stat() uses Sync LSTAT. Allow the standard shared-storage aliases, but
+// never descend through an arbitrary symlink for a write or recursive read.
+async function checkDirectory(client: DeviceClient, path: string, create = false, signal?: AbortSignal) {
+  const dir = normalizeDevicePath(path);
+  if (dir === '/' || dir === '/sdcard' || dir === '/storage/self/primary') return;
+  await checkDirectory(client, parentDevicePath(dir), create, signal);
+  signal?.throwIfAborted();
+  const entry = await client.stat(dir);
+  if (entry?.type === 'directory') return;
+  if (!entry && create && !isProtectedStorageRoot(dir)) {
+    signal?.throwIfAborted();
+    const result = await client.exec(['mkdir', '-p', '--', dir], { signal });
+    if (!result.exitCode && (await client.stat(dir))?.type === 'directory') return;
+  }
+  throw new AdbAppError('INVALID_PATH', `Missing, inaccessible or linked directory: ${dir}`);
+}
+
+function storageIdentity(path: string) {
+  return path.replace(/^\/(?:sdcard|storage\/self\/primary)(?=\/|$)/, '/storage/emulated/0');
+}
+
+function checkCommand(result: { exitCode: number | null; stdout: string; stderr: string }) {
+  if (result.exitCode || result.stderr.trim() || result.stdout.trim()) {
+    throw new AdbAppError('COMMAND_FAILED', result.stderr.trim() || result.stdout.trim() || 'File operation failed.');
+  }
 }
 
 export function previewCreateFolderCommand(parentDir: string, folderName: string): string {
@@ -236,35 +264,20 @@ export async function createFolder(
     throw new AdbAppError('INVALID_PATH', `Invalid folder name: ${check.reason ?? 'invalid'}`);
   }
   const target = joinDevicePath(parentDir, folderName);
-  const res = await client.exec(['mkdir', '-p', '--', target]);
-  if (res.exitCode !== null && res.exitCode !== 0) {
-    throw new AdbAppError(
-      'COMMAND_FAILED',
-      res.stderr.trim() || res.stdout.trim() || 'Failed to create folder.',
-    );
-  }
+  await checkDirectory(client, parentDir);
+  if (await client.stat(target)) throw new AdbAppError('ALREADY_EXISTS', 'Name already in use.');
+  checkCommand(await client.exec(['mkdir', '-p', '--', target]));
   return target;
 }
 
-export async function ensureDeviceDirectory(client: DeviceClient, dirPath: string): Promise<void> {
-  const normalized = normalizeDevicePath(dirPath);
-  const existing = await client.stat(normalized);
-  if (existing && existing.type === 'directory') {
-    return;
-  }
-  const res = await client.exec(['mkdir', '-p', '--', normalized]);
-  if (res.exitCode !== null && res.exitCode !== 0) {
-    throw new AdbAppError(
-      'COMMAND_FAILED',
-      res.stderr.trim() || res.stdout.trim() || `Failed to create directory: ${normalized}`,
-    );
-  }
+export async function ensureDeviceDirectory(client: DeviceClient, dirPath: string, signal?: AbortSignal): Promise<void> {
+  await checkDirectory(client, dirPath, true, signal);
 }
 
 export function previewRenameCommand(sourcePath: string, newName: string): string {
   const normalizedSource = normalizeDevicePath(sourcePath);
   const target = joinDevicePath(parentDevicePath(normalizedSource), newName);
-  return `adb shell ${buildShellCommand(['mv', '--', normalizedSource, target])}`;
+  return `adb shell ${buildShellCommand(['mv', '-n', '--', normalizedSource, target])}`;
 }
 
 export async function renameEntry(
@@ -277,16 +290,15 @@ export async function renameEntry(
     throw new AdbAppError('PERMISSION_DENIED', 'Cannot rename protected root directory.');
   }
   const target = joinDevicePath(parentDevicePath(normalizedSource), newName);
+  await checkDirectory(client, parentDevicePath(normalizedSource));
   const existing = await client.stat(target);
   if (existing) {
     throw new AdbAppError('ALREADY_EXISTS', 'An item with that name already exists.');
   }
-  const res = await client.exec(['mv', '--', normalizedSource, target]);
-  if (res.exitCode !== null && res.exitCode !== 0) {
-    throw new AdbAppError(
-      'COMMAND_FAILED',
-      res.stderr.trim() || res.stdout.trim() || 'Failed to rename item.',
-    );
+  const res = await client.exec(['mv', '-n', '--', normalizedSource, target]);
+  checkCommand(res);
+  if (await client.stat(normalizedSource) || !await client.stat(target)) {
+    throw new AdbAppError('COMMAND_FAILED', 'Rename was not confirmed.');
   }
   return target;
 }
@@ -302,6 +314,7 @@ export async function deleteEntries(
 ): Promise<void> {
   const normalized = paths.map((p) => normalizeDevicePath(p));
   for (const p of normalized) {
+    await checkDirectory(client, parentDevicePath(p));
     if (isProtectedStorageRoot(p)) {
       throw new AdbAppError(
         'PERMISSION_DENIED',
@@ -313,12 +326,7 @@ export async function deleteEntries(
     return;
   }
   const res = await client.exec(['rm', '-rf', '--', ...normalized]);
-  if (res.exitCode !== null && res.exitCode !== 0) {
-    throw new AdbAppError(
-      'COMMAND_FAILED',
-      res.stderr.trim() || res.stdout.trim() || 'Failed to delete selected items.',
-    );
-  }
+  checkCommand(res);
 }
 
 export function previewCopyOrMoveCommand(
@@ -328,7 +336,7 @@ export function previewCopyOrMoveCommand(
 ): string {
   const dest = normalizeDevicePath(targetDir);
   const sources = sourcePaths.map((p) => normalizeDevicePath(p));
-  const argv = mode === 'copy' ? ['cp', '-R', '--', ...sources, dest] : ['mv', '--', ...sources, dest];
+  const argv = mode === 'copy' ? ['cp', '-R', '-n', '--', ...sources, dest] : ['mv', '-n', '--', ...sources, dest];
   return `adb shell ${buildShellCommand(argv)}`;
 }
 
@@ -344,11 +352,15 @@ export async function copyOrMoveEntries(
     return;
   }
 
+  await checkDirectory(client, dest);
+  const destination = storageIdentity(dest);
   for (const src of sources) {
+    await checkDirectory(client, parentDevicePath(src));
+    const source = storageIdentity(src);
     if (mode === 'move' && isProtectedStorageRoot(src)) {
       throw new AdbAppError('PERMISSION_DENIED', `Cannot move protected path: ${src}`);
     }
-    if (dest === src || dest.startsWith(`${src}/`)) {
+    if (destination === source || destination.startsWith(`${source}/`)) {
       throw new AdbAppError('INVALID_PATH', 'Cannot place a directory inside itself.');
     }
     const candidateDest = joinDevicePath(dest, baseNameDevicePath(src));
@@ -362,14 +374,9 @@ export async function copyOrMoveEntries(
   }
 
   const argv =
-    mode === 'copy' ? ['cp', '-R', '--', ...sources, dest] : ['mv', '--', ...sources, dest];
+    mode === 'copy' ? ['cp', '-R', '-n', '--', ...sources, dest] : ['mv', '-n', '--', ...sources, dest];
   const res = await client.exec(argv);
-  if (res.exitCode !== null && res.exitCode !== 0) {
-    throw new AdbAppError(
-      'COMMAND_FAILED',
-      res.stderr.trim() || res.stdout.trim() || `Failed to ${mode} items.`,
-    );
-  }
+  checkCommand(res);
 }
 
 export interface ConflictDecision {
@@ -449,7 +456,13 @@ export async function uploadItemsToDevice(
   progress: TransferProgressCallbacks,
 ): Promise<{ uploaded: number; skipped: number }> {
   const normalizedTargetDir = normalizeDevicePath(targetDir);
-  await ensureDeviceDirectory(client, normalizedTargetDir);
+  progress.signal.throwIfAborted();
+  for (const item of items) {
+    if (item.relativePath.split('/').some(part => !validateEntryName(part).valid)) {
+      throw new AdbAppError('INVALID_PATH', 'Invalid upload path.');
+    }
+  }
+  await ensureDeviceDirectory(client, normalizedTargetDir, progress.signal);
 
   const totalBytes = items.reduce((sum, item) => sum + item.file.size, 0);
   let transferredBytes = 0;
@@ -465,16 +478,10 @@ export async function uploadItemsToDevice(
     if (cached) {
       return cached;
     }
-    try {
-      const entries = await client.listDir(dirPath);
-      const set = new Set(entries.map((e) => e.name));
-      dirListingCache.set(dirPath, set);
-      return set;
-    } catch {
-      const empty = new Set<string>();
-      dirListingCache.set(dirPath, empty);
-      return empty;
-    }
+    const entries = await client.listDir(dirPath);
+    const names = new Set(entries.map(entry => entry.name));
+    dirListingCache.set(dirPath, names);
+    return names;
   }
 
   for (let i = 0; i < items.length; i += 1) {
@@ -486,17 +493,14 @@ export async function uploadItemsToDevice(
       throw new AdbAppError('ABORTED', 'Upload cancelled.');
     }
 
-    const segments = item.relativePath
-      .split('/')
-      .map((s) => s.trim())
-      .filter((s) => s.length > 0 && s !== '.' && s !== '..');
-    const fileName = segments.pop() ?? item.file.name;
+    const segments = item.relativePath.split('/');
+    const fileName = segments.pop()!;
 
     let currentDir = normalizedTargetDir;
     for (const dirSegment of segments) {
       currentDir = joinDevicePath(currentDir, dirSegment);
       if (!createdDirs.has(currentDir)) {
-        await ensureDeviceDirectory(client, currentDir);
+        await ensureDeviceDirectory(client, currentDir, progress.signal);
         createdDirs.add(currentDir);
       }
     }
@@ -505,7 +509,11 @@ export async function uploadItemsToDevice(
     let finalFileName = fileName;
     const candidatePath = joinDevicePath(currentDir, fileName);
 
-    if (existingNames.has(fileName)) {
+    let overwrite = false;
+    const existing = await client.stat(candidatePath);
+    progress.signal.throwIfAborted();
+    if (existingNames.has(fileName) || existing) {
+      existingNames.add(fileName);
       let action = stickyAction;
       if (!action) {
         const decision = await resolveConflict({
@@ -519,10 +527,14 @@ export async function uploadItemsToDevice(
         }
       }
 
+      progress.signal.throwIfAborted();
+      overwrite = action === 'overwrite';
+      if (overwrite && existing?.type !== 'file') {
+        throw new AdbAppError('INVALID_PATH', 'Only an existing regular file may be overwritten.');
+      }
       if (action === 'skip') {
         skipped += 1;
         completedFiles += 1;
-        transferredBytes += item.file.size;
         progress.onProgress({
           currentFileName: fileName,
           completedFiles,
@@ -547,24 +559,50 @@ export async function uploadItemsToDevice(
       totalBytes,
     });
 
-    const countingStream = createByteCountingStream(blobToReadableStream(item.file), (delta) => {
-      transferredBytes += delta;
-      progress.onProgress({
-        currentFileName: finalFileName,
-        completedFiles,
-        totalFiles: items.length,
-        transferredBytes,
-        totalBytes,
+    // Sync SEND truncates the destination before the first chunk arrives.
+    // Stage beside the target so a cancelled upload preserves the original.
+    const temporary = joinDevicePath(currentDir, `.lyxii-${crypto.randomUUID()}.part`);
+    progress.signal.throwIfAborted();
+    if (await client.stat(temporary)) throw new AdbAppError('ALREADY_EXISTS', 'Temporary file exists.');
+    try {
+      progress.signal.throwIfAborted();
+      const countingStream = createByteCountingStream(blobToReadableStream(item.file), (delta) => {
+        transferredBytes += delta;
+        progress.onProgress({
+          currentFileName: finalFileName,
+          completedFiles,
+          totalFiles: items.length,
+          transferredBytes,
+          totalBytes,
+        });
       });
-    });
-
-    await client.writeFileStream({
-      filename: finalTargetPath,
-      stream: countingStream,
-      permission: 0o644,
-      mtime: Math.floor(item.file.lastModified / 1000),
-      signal: progress.signal,
-    });
+      await client.writeFileStream({
+        filename: temporary,
+        stream: countingStream,
+        permission: 0o644,
+        mtime: Math.floor(item.file.lastModified / 1000),
+        signal: progress.signal,
+      });
+      const staged = await client.stat(temporary);
+      const destination = await client.stat(finalTargetPath);
+      if (staged?.type !== 'file' || staged.size !== item.file.size) {
+        throw new AdbAppError('COMMAND_FAILED', 'Incomplete upload.');
+      }
+      if (destination && (!overwrite || destination.type !== 'file' ||
+          destination.size !== existing?.size || destination.mtime !== existing.mtime)) {
+        throw new AdbAppError('ALREADY_EXISTS', 'Destination changed during upload.');
+      }
+      progress.signal.throwIfAborted();
+      checkCommand(await client.exec(['mv', overwrite ? '-f' : '-n', '--', temporary, finalTargetPath]));
+      if (await client.stat(temporary) || (await client.stat(finalTargetPath))?.size !== item.file.size) {
+        throw new AdbAppError('COMMAND_FAILED', 'Final file could not be verified.');
+      }
+    } catch (error) {
+      if (!client.isDisconnected) {
+        await client.exec(['rm', '-f', '--', temporary]).catch(() => undefined);
+      }
+      throw error;
+    }
 
     existingNames.add(finalFileName);
     uploaded += 1;
@@ -583,6 +621,7 @@ export async function uploadItemsToDevice(
 
 interface RemoteDownloadNode {
   remotePath: string;
+  directory?: boolean;
   relativePath: string[];
   size: number;
   name: string;
@@ -594,11 +633,16 @@ async function expandRemoteEntries(
   signal: AbortSignal,
 ): Promise<RemoteDownloadNode[]> {
   const nodes: RemoteDownloadNode[] = [];
+  const seen = new Set<string>();
 
   async function walk(entry: FileEntry, prefix: string[]): Promise<void> {
     if (signal.aborted) {
       throw new AdbAppError('ABORTED', 'Download cancelled.');
     }
+    if (!validateEntryName(entry.name).valid || prefix.length > 128 || seen.has(entry.path)) {
+      throw new AdbAppError('INVALID_PATH', 'Invalid or recursive download path.');
+    }
+    seen.add(entry.path);
     if (entry.type === 'file') {
       nodes.push({
         remotePath: entry.path,
@@ -609,14 +653,25 @@ async function expandRemoteEntries(
       return;
     }
     if (entry.type === 'directory') {
+      const current = await client.stat(entry.path);
+      if (current?.type !== 'directory') throw new AdbAppError('INVALID_PATH', 'Directory changed.');
       const children = await client.listDir(entry.path);
+      if (children.length === 0) nodes.push({ remotePath: entry.path, relativePath: [...prefix, entry.name], name: entry.name, size: 0, directory: true });
       for (const child of children) {
+        if (child.type === 'symlink' || child.type === 'other') continue;
+        if (joinDevicePath(entry.path, child.name) !== child.path) {
+          throw new AdbAppError('INVALID_PATH', 'Invalid directory entry.');
+        }
         await walk(child, [...prefix, entry.name]);
       }
     }
   }
 
   for (const entry of entries) {
+    if (entry.type !== 'file' && entry.type !== 'directory') {
+      throw new AdbAppError('INVALID_PATH', 'Select regular files or directories to download.');
+    }
+    await checkDirectory(client, parentDevicePath(entry.path));
     await walk(entry, []);
   }
   return nodes;
@@ -625,39 +680,44 @@ async function expandRemoteEntries(
 async function streamToWritableFile(
   client: DeviceClient,
   remotePath: string,
+  expectedSize: number,
   writable: FileSystemWritableFileStream,
   signal: AbortSignal,
   onBytes: (delta: number) => void,
 ): Promise<void> {
-  const stream = await client.readFileStream(remotePath, { signal });
-  const reader = stream.getReader();
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  let received = 0;
   try {
+    signal.throwIfAborted();
+    const stream = await client.readFileStream(remotePath, { signal });
+    reader = stream.getReader();
     while (true) {
-      if (signal.aborted) {
-        await reader.cancel();
-        throw new AdbAppError('ABORTED', 'Download cancelled.');
-      }
+      signal.throwIfAborted();
       const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      if (value && value.byteLength > 0) {
-        const copy = new Uint8Array(value.byteLength);
-        copy.set(value);
-        await writable.write(copy);
-        onBytes(value.byteLength);
-      }
+      signal.throwIfAborted();
+      if (done) break;
+      await writable.write(new Uint8Array(value));
+      received += value.byteLength;
+      onBytes(value.byteLength);
     }
+    if (received !== expectedSize) throw new AdbAppError('COMMAND_FAILED', 'File size changed during download.');
     await writable.close();
   } catch (error) {
-    try {
-      await writable.abort(error);
-    } catch {
-      // ignore
-    }
+    await Promise.allSettled([reader?.cancel(error), writable.abort(error)]);
     throw error;
   } finally {
-    reader.releaseLock();
+    reader?.releaseLock();
+  }
+}
+
+async function verifyFile(client: DeviceClient, entry: FileEntry, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  await checkDirectory(client, parentDevicePath(entry.path));
+  const current = await client.stat(entry.path);
+  signal?.throwIfAborted();
+  if (entry.type !== 'file' || current?.type !== 'file' || current.size !== entry.size ||
+      !Number.isSafeInteger(entry.size) || entry.size < 0) {
+    throw new AdbAppError('INVALID_PATH', 'File changed or is not a regular file. Refresh the directory.');
   }
 }
 
@@ -713,6 +773,8 @@ async function downloadSmallFileViaBlob(
     reader.releaseLock();
   }
 
+  progress.signal.throwIfAborted();
+  if (transferred !== entry.size) throw new AdbAppError('COMMAND_FAILED', 'Incomplete download.');
   const blob = new Blob(chunks, { type: 'application/octet-stream' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -742,10 +804,11 @@ export async function downloadSingleFile(
   fileHandle: FileSystemFileHandle | null,
   progress: TransferProgressCallbacks,
 ): Promise<void> {
+  await verifyFile(client, entry, progress.signal);
   if (fileHandle) {
     let transferred = 0;
     const writable = await fileHandle.createWritable();
-    await streamToWritableFile(client, entry.path, writable, progress.signal, (delta) => {
+    await streamToWritableFile(client, entry.path, entry.size, writable, progress.signal, (delta) => {
       transferred += delta;
       progress.onProgress({
         currentFileName: entry.name,
@@ -776,12 +839,15 @@ export async function downloadEntriesToDirectory(
   entries: readonly FileEntry[],
   rootDirHandle: FileSystemDirectoryHandle,
   progress: TransferProgressCallbacks,
-): Promise<{ downloadedFiles: number }> {
+  resolveConflict?: ConflictResolver,
+): Promise<{ downloadedFiles: number; skipped: number }> {
   const nodes = await expandRemoteEntries(client, entries, progress.signal);
   const totalBytes = nodes.reduce((sum, n) => sum + n.size, 0);
   let transferredBytes = 0;
   let completedFiles = 0;
 
+  let skipped = 0;
+  let sticky: ConflictAction | undefined;
   for (const node of nodes) {
     if (progress.signal.aborted) {
       throw new AdbAppError('ABORTED', 'Download cancelled.');
@@ -791,12 +857,55 @@ export async function downloadEntriesToDirectory(
     for (let i = 0; i < node.relativePath.length - 1; i += 1) {
       const segment = node.relativePath[i];
       if (segment) {
+        progress.signal.throwIfAborted();
         targetDir = await targetDir.getDirectoryHandle(segment, { create: true });
       }
     }
 
-    const fileName = node.relativePath[node.relativePath.length - 1] ?? node.name;
-    const fileHandle = await targetDir.getFileHandle(fileName, { create: true });
+    progress.signal.throwIfAborted();
+    let fileName = node.name;
+    if (node.directory) {
+      await targetDir.getDirectoryHandle(fileName, { create: true });
+      completedFiles++;
+      continue;
+    }
+    const existingHandle = async (name: string) => {
+      try {
+        return await targetDir.getFileHandle(name);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'NotFoundError') return null;
+        throw error;
+      }
+    };
+    const existing = await existingHandle(fileName);
+    if (existing) {
+      if (!resolveConflict) throw new AdbAppError('ALREADY_EXISTS', 'Local file already exists.');
+      const decision = sticky ? { action: sticky, applyToAll: true } : await resolveConflict({
+        fileName, targetPath: [rootDirHandle.name, ...node.relativePath].join('/'),
+        remainingCount: nodes.length - completedFiles,
+      });
+      if (decision.applyToAll) sticky = decision.action;
+      progress.signal.throwIfAborted();
+      if (decision.action === 'skip') {
+        skipped++;
+        completedFiles++;
+        continue;
+      }
+      if (decision.action === 'keep-both') {
+        const used = new Set([fileName]);
+        do {
+          progress.signal.throwIfAborted();
+          fileName = generateKeepBothName(used, node.name);
+          used.add(fileName);
+        } while (await existingHandle(fileName));
+      }
+    }
+    const current = await client.stat(node.remotePath);
+    if (current?.type !== 'file' || current.size !== node.size) {
+      throw new AdbAppError('INVALID_PATH', 'Remote file changed during download.');
+    }
+    progress.signal.throwIfAborted();
+    const fileHandle = existing && fileName === node.name ? existing : await targetDir.getFileHandle(fileName, { create: true });
     const writable = await fileHandle.createWritable();
 
     progress.onProgress({
@@ -807,7 +916,7 @@ export async function downloadEntriesToDirectory(
       totalBytes,
     });
 
-    await streamToWritableFile(client, node.remotePath, writable, progress.signal, (delta) => {
+    await streamToWritableFile(client, node.remotePath, node.size, writable, progress.signal, (delta) => {
       transferredBytes += delta;
       progress.onProgress({
         currentFileName: fileName,
@@ -828,7 +937,7 @@ export async function downloadEntriesToDirectory(
     });
   }
 
-  return { downloadedFiles: completedFiles };
+  return { downloadedFiles: completedFiles - skipped - nodes.filter(node => node.directory).length, skipped };
 }
 
 /**
@@ -849,6 +958,7 @@ export async function readImagePreviewBlob(
     );
   }
 
+  await verifyFile(client, entry, signal);
   const stream = await client.readFileStream(entry.path, { signal });
   const reader = stream.getReader();
   const chunks: Uint8Array<ArrayBuffer>[] = [];
@@ -874,5 +984,7 @@ export async function readImagePreviewBlob(
     reader.releaseLock();
   }
 
+  signal?.throwIfAborted();
+  if (total !== entry.size) throw new AdbAppError('COMMAND_FAILED', 'Incomplete image.');
   return new Blob(chunks, { type: getImageMimeType(entry.name) });
 }

@@ -35,15 +35,14 @@ export function buildShellCommand(argv: readonly string[]): string {
  * Normalizes an Android POSIX path, collapsing `.` and `..` segments and preventing traversal or control characters.
  */
 export function normalizeDevicePath(input: string): string {
-  const trimmed = input.trim();
-  if (!trimmed) {
+  if (!input.trim()) {
     throw new AdbAppError('INVALID_PATH', 'Path cannot be empty.');
   }
-  if (CONTROL_CHARS_RE.test(trimmed)) {
+  if (CONTROL_CHARS_RE.test(input) || sanitizeUntrustedText(input) !== input) {
     throw new AdbAppError('INVALID_PATH', 'Path contains invalid control characters.');
   }
 
-  const normalizedSlashes = trimmed.replace(/\\/g, '/');
+  const normalizedSlashes = input.replace(/\\/g, '/');
   const absolute = normalizedSlashes.startsWith('/') ? normalizedSlashes : `/${normalizedSlashes}`;
   const rawSegments = absolute.split('/');
   const resolved: string[] = [];
@@ -72,10 +71,11 @@ export function validateEntryName(name: string): { valid: boolean; reason?: stri
   if (name.includes('/') || name.includes('\\')) {
     return { valid: false, reason: 'separator' };
   }
-  if (CONTROL_CHARS_RE.test(name)) {
+  if (CONTROL_CHARS_RE.test(name) || sanitizeUntrustedText(name) !== name ||
+      /[\uFFFD\uD800-\uDFFF]/u.test(name)) {
     return { valid: false, reason: 'control' };
   }
-  if (name.length > 255) {
+  if (new TextEncoder().encode(name).length > 255) {
     return { valid: false, reason: 'too-long' };
   }
   return { valid: true };
@@ -126,6 +126,7 @@ export function isProtectedStorageRoot(path: string): boolean {
   return (
     normalized === '/' ||
     SAFE_STORAGE_PREFIXES.includes(normalized) ||
+    /^\/(?:storage\/[^/]+|storage\/emulated\/\d+|data\/media(?:\/\d+)?|mnt(?:\/media_rw(?:\/[^/]+)?|\/user\/\d+\/primary)?)$/.test(normalized) ||
     normalized === '/storage' ||
     normalized === '/storage/emulated' ||
     normalized === '/system' ||

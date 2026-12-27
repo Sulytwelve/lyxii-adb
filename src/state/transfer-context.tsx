@@ -10,9 +10,12 @@ import {
 } from 'react';
 import { normalizeAdbError } from '../adb/errors';
 import type { TransferDirection, TransferTask } from '../adb/types';
+import type { ConflictResolver } from '../adb/services/files';
+import { ConflictDialog, type PendingConflict } from '../features/files/ConflictDialog';
 import { useAdb } from './adb-context';
 
 export interface TransferRunnerHooks {
+  resolveConflict: ConflictResolver;
   signal: AbortSignal;
   reportProgress: (update: {
     currentFileName: string;
@@ -29,7 +32,7 @@ export interface StartTransferInput {
   destination: string;
   totalFiles: number;
   totalBytes: number;
-  runner: (hooks: TransferRunnerHooks) => Promise<void>;
+  runner: (hooks: TransferRunnerHooks) => Promise<void | { skipped: number }>;
   retryable?: boolean;
 }
 
@@ -39,7 +42,7 @@ interface TransferContextValue {
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
   toggleDrawer: () => void;
-  runTransfer: (input: StartTransferInput) => Promise<void>;
+  runTransfer: (input: StartTransferInput) => Promise<boolean>;
   cancelTransfer: (taskId: string) => void;
   retryTransfer: (taskId: string) => void;
   clearFinished: () => void;
@@ -59,20 +62,54 @@ export function TransferProvider({ children }: { children: ReactNode }) {
   );
   const activeSessionId = client?.transportInfo.sessionId ?? null;
 
-  // Automatically abort running transfers if the device disconnects or switches
+  const [conflict, setConflict] = useState<PendingConflict | null>(null);
+  const tail = useRef(Promise.resolve());
+  const mounted = useRef(false);
+  // SessionWorkspace keys this provider by session. Conflict prompts and
+  // retries must outlive page navigation, but never outlive the USB client.
   useEffect(() => {
-    for (const [taskId, controller] of controllersRef.current.entries()) {
-      const task = tasks.find((item) => item.id === taskId);
-      if (task && task.status === 'running' && task.sessionId !== activeSessionId) {
-        controller.abort(new DOMException('Device disconnected', 'AbortError'));
-      }
+    mounted.current = true;
+    const controllers = controllersRef.current;
+    const retries = retryInputsRef.current;
+    return () => {
+      mounted.current = false;
+      for (const controller of controllers.values()) controller.abort();
+      retries.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    const retained = new Set(tasks.filter(task => task.canRetry).map(task => task.id));
+    for (const id of retryInputsRef.current.keys()) {
+      if (!retained.has(id) && !controllersRef.current.has(id)) retryInputsRef.current.delete(id);
     }
-  }, [activeSessionId, tasks]);
+  }, [tasks]);
 
   const executeTask = useCallback(
     async (taskId: string, sessionId: string, input: StartTransferInput) => {
       const controller = new AbortController();
       controllersRef.current.set(taskId, controller);
+      const previous = tail.current;
+      let release!: () => void;
+      tail.current = new Promise<void>(resolve => { release = resolve; });
+      const { signal } = controller;
+      const resolveConflict: ConflictResolver = info => new Promise((resolve, reject) => {
+        signal.throwIfAborted();
+        const abort = () => { setConflict(null); reject(signal.reason); };
+        signal.addEventListener('abort', abort, { once: true });
+        setConflict({
+          ...info,
+          cancel: () => controller.abort(),
+          resolve(decision) {
+            signal.removeEventListener('abort', abort);
+            setConflict(null);
+            resolve(decision);
+          },
+        });
+      });
+      await previous;
+      let lastReport = -Infinity;
+      let lastFile = '';
       speedStateRef.current.set(taskId, {
         lastTime: performance.now(),
         lastBytes: 0,
@@ -81,6 +118,11 @@ export function TransferProvider({ children }: { children: ReactNode }) {
 
       const reportProgress: TransferRunnerHooks['reportProgress'] = (update) => {
         const now = performance.now();
+        if (signal.aborted) return;
+        if (now - lastReport < 80 && lastFile === update.currentFileName &&
+            update.completedFiles < update.totalFiles) return;
+        lastReport = now;
+        lastFile = update.currentFileName;
         const prev = speedStateRef.current.get(taskId);
         let speed = prev?.emaSpeed ?? 0;
         if (prev) {
@@ -118,21 +160,28 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       };
 
       try {
-        await input.runner({ signal: controller.signal, reportProgress });
+        signal.throwIfAborted();
+        setTasks(current => current.map(t => t.id === taskId ? { ...t, status: 'running' } : t));
+        const result = await input.runner({ signal, reportProgress, resolveConflict });
+        signal.throwIfAborted();
+        retryInputsRef.current.delete(taskId);
         setTasks((current) =>
           current.map((t) =>
             t.id === taskId
               ? {
                   ...t,
                   status: 'completed',
+                  canRetry: false,
+                  skipped: result?.skipped ?? 0,
                   completedFiles: t.totalFiles,
-                  transferredBytes: Math.max(t.transferredBytes, t.totalBytes),
+                  transferredBytes: result?.skipped ? t.transferredBytes : Math.max(t.transferredBytes, t.totalBytes),
                   etaSeconds: 0,
                   finishedAt: Date.now(),
                 }
               : t,
           ),
         );
+        return !result?.skipped;
       } catch (err) {
         const normalized = normalizeAdbError(err);
         const isCancelled = normalized.code === 'ABORTED' || controller.signal.aborted;
@@ -150,7 +199,9 @@ export function TransferProvider({ children }: { children: ReactNode }) {
               : t,
           ),
         );
+        return false;
       } finally {
+        release();
         controllersRef.current.delete(taskId);
         speedStateRef.current.delete(taskId);
       }
@@ -160,9 +211,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
 
   const runTransfer = useCallback(
     async (input: StartTransferInput) => {
-      if (!activeSessionId) {
-        return;
-      }
+      if (!activeSessionId || !mounted.current || client?.isDisconnected) return false;
       const id = `tx-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
       const initialTask: TransferTask = {
         id,
@@ -170,7 +219,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
         direction: input.direction,
         label: input.label,
         destination: input.destination,
-        status: 'running',
+        status: 'queued',
         totalFiles: input.totalFiles,
         completedFiles: 0,
         currentFileName: input.label,
@@ -187,25 +236,28 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       if (input.retryable) {
         retryInputsRef.current.set(id, input);
       }
-      setTasks((prev) => [initialTask, ...prev.slice(0, 29)]);
+      setTasks((prev) => [initialTask, ...prev.filter((task, index) =>
+        index < 29 || task.status === 'running' || task.status === 'queued')]);
       setDrawerOpen(true);
 
-      await executeTask(id, activeSessionId, input);
+      return executeTask(id, activeSessionId, input);
     },
-    [activeSessionId, executeTask],
+    [activeSessionId, executeTask, client],
   );
 
   const cancelTransfer = useCallback((taskId: string) => {
     const controller = controllersRef.current.get(taskId);
     if (controller) {
       controller.abort(new DOMException('Cancelled by user', 'AbortError'));
+      setTasks(prev => prev.map(t => t.id === taskId && t.status === 'queued'
+        ? { ...t, status: 'cancelled', canRetry: false, finishedAt: Date.now() } : t));
     }
   }, []);
 
   const retryTransfer = useCallback(
     (taskId: string) => {
       const savedInput = retryInputsRef.current.get(taskId);
-      if (!savedInput || !activeSessionId) {
+      if (!savedInput || !activeSessionId || controllersRef.current.has(taskId)) {
         return;
       }
       const existing = tasks.find((t) => t.id === taskId);
@@ -217,7 +269,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
           t.id === taskId
             ? {
                 ...t,
-                status: 'running',
+                status: 'queued',
                 completedFiles: 0,
                 transferredBytes: 0,
                 speedBytesPerSec: 0,
@@ -235,16 +287,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
   );
 
   const clearFinished = useCallback(() => {
-    setTasks((prev) => {
-      const remaining = prev.filter((t) => t.status === 'running' || t.status === 'queued');
-      const keepIds = new Set(remaining.map((t) => t.id));
-      for (const id of Array.from(retryInputsRef.current.keys())) {
-        if (!keepIds.has(id)) {
-          retryInputsRef.current.delete(id);
-        }
-      }
-      return remaining;
-    });
+    setTasks(prev => prev.filter(t => t.status === 'running' || t.status === 'queued'));
   }, []);
 
   const toggleDrawer = useCallback(() => {
@@ -280,7 +323,12 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  return <TransferContext.Provider value={value}>{children}</TransferContext.Provider>;
+  return (
+    <TransferContext.Provider value={value}>
+      {children}
+      {conflict && <ConflictDialog conflict={conflict} />}
+    </TransferContext.Provider>
+  );
 }
 
 export function useTransfers(): TransferContextValue {

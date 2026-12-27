@@ -9,6 +9,7 @@ export interface PendingConflict {
   fileName: string;
   targetPath: string;
   remainingCount: number;
+  cancel: () => void;
   resolve: (decision: ConflictDecision) => void;
 }
 
@@ -29,10 +30,12 @@ export function ConflictDialog({ conflict }: { conflict: PendingConflict | null 
   return (
     <Dialog
       open={Boolean(conflict)}
+      onClose={conflict.cancel}
       title={t.files.conflictTitle}
       icon="file_copy"
       footer={
         <>
+          <Button variant="text" onClick={conflict.cancel}>{t.common.cancel}</Button>
           <Button variant="outlined" onClick={() => choose('skip')}>
             {t.files.conflictSkip}
           </Button>

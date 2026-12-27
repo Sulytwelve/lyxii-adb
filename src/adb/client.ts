@@ -14,7 +14,7 @@ import {
 } from '@yume-chan/adb-daemon-webusb';
 import { ReadableStream as TangoReadableStream } from '@yume-chan/stream-extra';
 import { AdbAppError, normalizeAdbError } from './errors';
-import { buildShellCommand, joinDevicePath, normalizeDevicePath, sanitizeUntrustedText } from './shell-escape';
+import { buildShellCommand, joinDevicePath, normalizeDevicePath, sanitizeUntrustedText, validateEntryName } from './shell-escape';
 import type {
   DeviceClient,
   DeviceTransportInfo,
@@ -322,7 +322,6 @@ export class TangoAdbDeviceClient implements DeviceClient {
       throw new AdbAppError('ABORTED', 'Command cancelled.');
     }
 
-    mergedSignal.throwIfAborted();
     try {
       const shellProto = this.adb.subprocess.shellProtocol;
       if (shellProto && shellProto.isSupported) {
@@ -342,7 +341,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           const decoder = new TextDecoder('utf-8', { fatal: false });
           return {
             stdout: decoder.decode(stdoutBytes),
-            stderr: decoder.decode(stderrBytes),
+            stderr: sanitizeUntrustedText(decoder.decode(stderrBytes)),
             exitCode,
             protocol: 'shell-v2',
             commandPreview: `adb shell ${commandString}`,
@@ -424,7 +423,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           const decoder = new TextDecoder('utf-8', { fatal: false });
           return {
             stdout: decoder.decode(stdoutBytes),
-            stderr: decoder.decode(stderrBytes),
+            stderr: sanitizeUntrustedText(decoder.decode(stderrBytes)),
             exitCode,
             protocol: 'shell-v2',
             commandPreview: `adb shell ${commandString}`,
@@ -483,8 +482,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
       const entries = await sync.readdir(normalized);
       const results: FileEntry[] = [];
       for (const entry of entries) {
-        if (entry.name === '.' || entry.name === '..') {
-          continue;
+        if (entry.name === '.' || entry.name === '..') continue;
+        if (!validateEntryName(entry.name).valid) {
+          throw new AdbAppError('INVALID_PATH', 'Directory contains an ambiguous or unsupported filename.');
         }
         results.push(mapSyncEntry(normalized, entry));
       }

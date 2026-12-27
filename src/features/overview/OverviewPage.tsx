@@ -4,7 +4,6 @@ import {
   extractInputFiles,
   QUICK_UPLOAD_DIR,
   uploadItemsToDevice,
-  type ConflictDecision,
   type LocalUploadItem,
 } from '../../adb/services/files';
 import { Button, IconButton } from '../../components/Button';
@@ -18,7 +17,6 @@ import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
 import { useTransfers } from '../../state/transfer-context';
 import { formatBytes, formatHexId } from '../../utils/format';
-import { ConflictDialog, type PendingConflict } from '../files/ConflictDialog';
 
 export function OverviewPage() {
   const { t } = useI18n();
@@ -36,7 +34,6 @@ export function OverviewPage() {
 
   const [dragActive, setDragActive] = useState(false);
   const [confirmClearKey, setConfirmClearKey] = useState(false);
-  const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -56,23 +53,12 @@ export function OverviewPage() {
       totalFiles: items.length,
       totalBytes,
       retryable: true,
-      runner: async ({ signal, reportProgress }) => {
-        await uploadItemsToDevice(
+      runner: async ({ signal, reportProgress, resolveConflict }) => {
+        return uploadItemsToDevice(
           client,
           QUICK_UPLOAD_DIR,
           items,
-          (info) =>
-            new Promise<ConflictDecision>((resolve) => {
-              setPendingConflict({
-                fileName: info.fileName,
-                targetPath: info.targetPath,
-                remainingCount: info.remainingCount,
-                resolve: (decision) => {
-                  setPendingConflict(null);
-                  resolve(decision);
-                },
-              });
-            }),
+          resolveConflict,
           { signal, onProgress: reportProgress },
         );
       },
@@ -622,7 +608,6 @@ export function OverviewPage() {
         </p>
       </Dialog>
 
-      <ConflictDialog conflict={pendingConflict} />
     </div>
   );
 }

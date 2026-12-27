@@ -684,6 +684,10 @@ export class MockDeviceClient implements DeviceClient {
     this.assertActive();
     const normalized = normalizeDevicePath(path);
     const node = this.fs.get(normalized);
+    if (!node && normalized.endsWith('.apk')) {
+      return { name: baseNameDevicePath(normalized), path: normalized, type: 'file',
+        size: new TextEncoder().encode(`MOCK_APK:${normalized}`).length, mtime: 0, permission: 0o644 };
+    }
     if (!node) {
       return null;
     }

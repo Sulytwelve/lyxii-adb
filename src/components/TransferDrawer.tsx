@@ -158,6 +158,7 @@ export function TransferDrawer() {
                   ) : null}
                 </div>
 
+                {task.skipped ? <span className="md-body-small">{fmt(t.transfers.skipped, { count: task.skipped })}</span> : null}
                 {task.errorMessage ? (
                   <div className="notice-banner notice-banner--error" style={{ padding: '10px 12px' }}>
                     <span className="md-body-small" style={{ color: 'inherit' }}>
@@ -167,7 +168,7 @@ export function TransferDrawer() {
                 ) : null}
 
                 <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                  {task.status === 'running' ? (
+                  {task.status === 'running' || task.status === 'queued' ? (
                     <Button
                       variant="outlined"
                       size="sm"

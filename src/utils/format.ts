@@ -43,18 +43,23 @@ export function formatEta(seconds: number | null, locale: Locale): string {
   return locale === 'zh-CN' ? `${hours} 小时 ${remMins} 分` : `${hours}h ${remMins}m`;
 }
 
+const dates = new Map<Locale, Intl.DateTimeFormat>();
+
 export function formatTimestamp(unixSeconds: number | null | undefined, locale: Locale): string {
   if (!unixSeconds || !Number.isFinite(unixSeconds) || unixSeconds <= 0) {
     return '—';
   }
   const date = new Date(unixSeconds * 1000);
-  return new Intl.DateTimeFormat(locale === 'zh-CN' ? 'zh-CN' : 'en-US', {
+  if (!Number.isFinite(date.getTime())) return '—';
+  const formatter = dates.get(locale) ?? new Intl.DateTimeFormat(locale === 'zh-CN' ? 'zh-CN' : 'en-US', {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-  }).format(date);
+  });
+  dates.set(locale, formatter);
+  return formatter.format(date);
 }
 
 export function formatHexId(id: number | null): string {

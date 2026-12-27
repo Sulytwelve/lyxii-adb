@@ -30,7 +30,6 @@ import {
   supportsStreamingDirectorySave,
   supportsStreamingFileSave,
   uploadItemsToDevice,
-  type ConflictDecision,
   type LocalUploadItem,
 } from '../../adb/services/files';
 import {
@@ -52,7 +51,6 @@ import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
 import { useTransfers } from '../../state/transfer-context';
 import { formatBytes, formatTimestamp } from '../../utils/format';
-import { ConflictDialog, type PendingConflict } from './ConflictDialog';
 
 type ViewMode = 'list' | 'grid';
 type SortField = 'name' | 'size' | 'mtime';
@@ -116,7 +114,6 @@ export function FileManagerPage() {
   const [renameDraft, setRenameDraft] = useState('');
   const [deleteTargets, setDeleteTargets] = useState<FileEntry[] | null>(null);
   const [pasteConfirmOpen, setPasteConfirmOpen] = useState(false);
-  const [pendingConflict, setPendingConflict] = useState<PendingConflict | null>(null);
   const [busyMutation, setBusyMutation] = useState(false);
 
   const [previewEntry, setPreviewEntry] = useState<FileEntry | null>(null);
@@ -127,6 +124,7 @@ export function FileManagerPage() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
   const loadSeqRef = useRef(0);
+  const previewRef = useRef<AbortController | null>(null);
 
   const loadDirectory = useCallback(
     async (targetPath: string) => {
@@ -161,6 +159,7 @@ export function FileManagerPage() {
     setClipboard(null);
     setSearchQuery('');
     void loadDirectory(DEFAULT_STORAGE_ROOT);
+    return () => { loadSeqRef.current++; previewRef.current?.abort(); };
   }, [sessionId, loadDirectory]);
 
   useEffect(() => {
@@ -178,6 +177,7 @@ export function FileManagerPage() {
       : entries;
 
     const dirMultiplier = sortDir === 'asc' ? 1 : -1;
+    const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
     return [...filtered].sort((a, b) => {
       const aIsDir = a.type === 'directory' ? 0 : 1;
       const bIsDir = b.type === 'directory' ? 0 : 1;
@@ -191,11 +191,11 @@ export function FileManagerPage() {
         return (a.mtime - b.mtime) * dirMultiplier;
       }
       return (
-        a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) *
+        collator.compare(a.name, b.name) *
         dirMultiplier
       );
     });
-  }, [entries, searchQuery, sortField, sortDir]);
+  }, [entries, searchQuery, sortField, sortDir, locale]);
 
   const selectedEntries = useMemo(
     () => filteredSortedEntries.filter((entry) => selectedPaths.has(entry.path)),
@@ -274,10 +274,8 @@ export function FileManagerPage() {
 
   const openImagePreview = async (entry: FileEntry) => {
     if (!client) return;
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
+    previewRef.current?.abort();
+    setPreviewUrl(null);
     setPreviewEntry(entry);
     setPreviewError(null);
 
@@ -287,23 +285,24 @@ export function FileManagerPage() {
       return;
     }
 
+    const controller = new AbortController();
+    previewRef.current = controller;
     setPreviewLoading(true);
     try {
-      const blob = await readImagePreviewBlob(client, entry);
+      const blob = await readImagePreviewBlob(client, entry, controller.signal);
+      if (controller.signal.aborted) return;
       const nextUrl = URL.createObjectURL(blob);
       setPreviewUrl(nextUrl);
     } catch (err) {
-      setPreviewError(normalizeAdbError(err).message);
+      if (!controller.signal.aborted) setPreviewError(normalizeAdbError(err).message);
     } finally {
-      setPreviewLoading(false);
+      if (!controller.signal.aborted) setPreviewLoading(false);
     }
   };
 
   const closeImagePreview = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(null);
-    }
+    previewRef.current?.abort();
+    setPreviewUrl(null);
     setPreviewEntry(null);
     setPreviewError(null);
   };
@@ -316,6 +315,7 @@ export function FileManagerPage() {
         ? (items[0]?.file.name ?? 'Upload')
         : fmt(t.files.itemsCount, { count: items.length });
 
+    const seq = loadSeqRef.current;
     await runTransfer({
       direction: 'upload',
       label,
@@ -323,28 +323,17 @@ export function FileManagerPage() {
       totalFiles: items.length,
       totalBytes,
       retryable: true,
-      runner: async ({ signal, reportProgress }) => {
-        await uploadItemsToDevice(
+      runner: async ({ signal, reportProgress, resolveConflict }) => {
+        return uploadItemsToDevice(
           client,
           currentPath,
           items,
-          (info) =>
-            new Promise<ConflictDecision>((resolve) => {
-              setPendingConflict({
-                fileName: info.fileName,
-                targetPath: info.targetPath,
-                remainingCount: info.remainingCount,
-                resolve: (decision) => {
-                  setPendingConflict(null);
-                  resolve(decision);
-                },
-              });
-            }),
+          resolveConflict,
           { signal, onProgress: reportProgress },
         );
       },
     });
-    await loadDirectory(currentPath);
+    if (loadSeqRef.current === seq) await loadDirectory(currentPath);
   };
 
   const handleDownloadTargets = async (targets: readonly FileEntry[]) => {
@@ -360,7 +349,8 @@ export function FileManagerPage() {
           if (err instanceof DOMException && err.name === 'AbortError') {
             return;
           }
-          throw err;
+          showSnackbar(normalizeAdbError(err).message, 'error');
+          return;
         }
       } else if (singleFile.size > MAX_MEMORY_DOWNLOAD_BYTES) {
         showSnackbar(t.files.streamFileCapError, 'error');
@@ -412,11 +402,11 @@ export function FileManagerPage() {
       totalFiles: targets.length,
       totalBytes: targets.reduce((s, item) => s + item.size, 0),
       retryable: false,
-      runner: async ({ signal, reportProgress }) => {
-        await downloadEntriesToDirectory(client, targets, dirHandle, {
+      runner: async ({ signal, reportProgress, resolveConflict }) => {
+        return downloadEntriesToDirectory(client, targets, dirHandle, {
           signal,
           onProgress: reportProgress,
-        });
+        }, resolveConflict);
       },
     });
   };
@@ -435,7 +425,7 @@ export function FileManagerPage() {
   };
 
   const submitCreateFolder = async () => {
-    if (!client) return;
+    if (!client || busyMutation) return;
     const trimmed = newFolderName.trim();
     if (!validateEntryName(trimmed).valid) {
       showSnackbar(t.files.invalidNameError, 'error');
@@ -1269,6 +1259,7 @@ export function FileManagerPage() {
           >
             <img
               src={previewUrl}
+              onError={() => setPreviewError(t.common.unavailable)}
               alt={previewEntry?.name ?? ''}
               style={{ maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: '12px' }}
             />
@@ -1276,7 +1267,6 @@ export function FileManagerPage() {
         ) : null}
       </Dialog>
 
-      <ConflictDialog conflict={pendingConflict} />
     </div>
   );
 }
