@@ -33,7 +33,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   const { showSnackbar } = useSnackbar();
 
   const [scanResult, setScanResult] = useState<TelemetryScanResult | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<'matched' | 'all'>('matched');
   const [expandedRuleIds, setExpandedRuleIds] = useState<Set<string>>(new Set());
 
@@ -344,6 +344,13 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
           <ExpressiveLoader label={t.common.loading} />
           <span className="md-title-medium">{t.common.loading}</span>
         </div>
+      ) : !scanResult ? (
+        <div role="alert" className="notice-banner notice-banner--error">
+          <Icon name="error" size={20} />{t.common.loadFailed}
+          <Button variant="text" size="sm" onClick={() => void runScan()}>{t.common.retry}</Button>
+        </div>
+      ) : records.length === 0 ? (
+        <p role="status">{t.common.noResults}</p>
       ) : (
         <div className="m3-group-list">
           {records.map((record) => {
@@ -514,7 +521,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
               {t.telemetry.disclaimer}
             </span>
             {scanResult ? (
-              <span className="md-label-small mono" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
+              <span data-testid="scan-version" className="md-label-small mono" style={{ color: 'var(--md-sys-color-on-surface-variant)' }}>
                 {t.telemetry.catalogVersion}: {scanResult.catalogVersion} · {scanResult.deviceVendorHint}
               </span>
             ) : null}

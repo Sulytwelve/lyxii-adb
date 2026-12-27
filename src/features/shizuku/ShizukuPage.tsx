@@ -26,7 +26,7 @@ export function ShizukuPage() {
   const { showSnackbar } = useSnackbar();
 
   const [inspection, setInspection] = useState<ShizukuInspection | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [selectedMethod, setSelectedMethod] = useState<ShizukuMethodKind | null>(null);
   const [starting, setStarting] = useState(false);
   const [startResult, setStartResult] = useState<ShizukuStartResult | null>(null);
@@ -114,7 +114,10 @@ export function ShizukuPage() {
         {activeCandidate && <CommandPreview command={activeCandidate.commandPreview} />}
       </Dialog>
       {!inspection && !loading ? (
-        <Button variant="tonal" onClick={() => void runInspect()}>{t.common.refresh}</Button>
+        <div role="alert" className="notice-banner notice-banner--error">
+          <Icon name="error" size={20} />{t.common.loadFailed}
+          <Button variant="text" size="sm" onClick={() => void runInspect()}>{t.common.retry}</Button>
+        </div>
       ) : loading && !inspection ? (
         <div
           className="m3-tile m3-tile--hero"

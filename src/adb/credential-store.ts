@@ -1,4 +1,4 @@
-import type { AdbCredentialStore, AdbPrivateKey } from '@yume-chan/adb';
+import { adbGeneratePublicKey, type AdbCredentialStore, type AdbPrivateKey } from '@yume-chan/adb';
 import type { AdbKeyStatus, KeyPersistenceMode } from './types';
 
 const DB_NAME = 'LyxiiADB_Credentials';
@@ -99,9 +99,8 @@ async function deletePersistedKey(): Promise<void> {
 }
 
 async function computeFingerprint(buffer: Uint8Array): Promise<string> {
-  const copy = new Uint8Array(buffer.byteLength);
-  copy.set(buffer);
-  const digest = await crypto.subtle.digest('SHA-256', copy.buffer);
+  // Local key identifier, independent of Android's trust prompt format.
+  const digest = await crypto.subtle.digest('SHA-256', adbGeneratePublicKey(buffer));
   const bytes = new Uint8Array(digest).slice(0, 12);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0').toUpperCase()).join(':');
 }

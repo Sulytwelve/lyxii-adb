@@ -33,7 +33,7 @@ export const en: TranslationSchema = {
     themeLight: 'Light theme',
     themeDark: 'Dark theme',
     switchLang: 'Switch language',
-    mockBadge: __LYXII_ENABLE_MOCK__ ? 'Test Mock Device' : '',
+    ...(__LYXII_ENABLE_MOCK__ ? { mockBadge: 'Test Mock Device' } : {}),
   },
   common: {
     unavailable: 'Unavailable',
@@ -56,6 +56,7 @@ export const en: TranslationSchema = {
     hideCommand: 'Hide ADB command',
     targetDevice: 'Target device',
     targetUser: 'Target Android user',
+    loadFailed: 'Could not verify the device state',
     noResults: 'No matching entries',
     unknownError: 'Unexpected error occurred',
   },
@@ -64,7 +65,7 @@ export const en: TranslationSchema = {
     subtitleDisconnected:
       'Lyxii ADB talks directly to your Android device in the browser over WebUSB. After connecting, it performs read-only queries only and never modifies your device automatically.',
     connectBtn: 'Select & connect USB device',
-    connectMockBtn: __LYXII_ENABLE_MOCK__ ? 'Connect mock device' : '',
+    ...(__LYXII_ENABLE_MOCK__ ? { connectMockBtn: 'Connect mock device' } : {}),
     selectingTitle: 'Waiting for USB device selection',
     selectingDesc: 'Choose an Android device with USB Debugging enabled in the browser picker.',
     connectingTitle: 'Opening ADB session',
@@ -90,8 +91,8 @@ export const en: TranslationSchema = {
     keyModeSessionDesc:
       'The private key stays strictly in memory and is discarded when you close the tab. Recommended for shared or temporary machines.',
     keyModePersistentDesc:
-      'Stores the RSA private key in local browser IndexedDB so you do not have to re-approve on every visit.',
-    keyFingerprint: 'Active key fingerprint (SHA-256 prefix)',
+      'Stores the unencrypted private key in IndexedDB for this site. Use only on a private computer. Switching back removes the saved copy.',
+    keyFingerprint: 'Local public key ID (SHA-256 prefix)',
     keyNoneGenerated: 'Not generated yet (created on first connect)',
     clearKeyBtn: 'Clear browser key',
     clearKeyConfirmTitle: 'Clear locally stored browser ADB key?',

@@ -42,7 +42,7 @@ export function AppManagerPage() {
   const { showSnackbar } = useSnackbar();
 
   const [inventory, setInventory] = useState<PackageInventory | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<AppCategoryTab>('user');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -381,6 +381,11 @@ export function AppManagerPage() {
         >
           <ExpressiveLoader label={t.common.loading} />
           <span className="md-title-medium">{t.common.loading}</span>
+        </div>
+      ) : !inventory ? (
+        <div role="alert" className="notice-banner notice-banner--error">
+          <Icon name="error" size={20} />{t.common.loadFailed}
+          <Button variant="text" size="sm" onClick={() => void loadInventory()}>{t.common.retry}</Button>
         </div>
       ) : filteredEntries.length === 0 ? (
         <div

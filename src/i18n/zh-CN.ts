@@ -31,7 +31,7 @@ export const zhCN = {
     themeLight: '浅色主题',
     themeDark: '深色主题',
     switchLang: '切换语言',
-    mockBadge: __LYXII_ENABLE_MOCK__ ? '测试模拟设备' : '',
+    ...(__LYXII_ENABLE_MOCK__ ? { mockBadge: '测试模拟设备' } : {}),
   },
   common: {
     unavailable: '不可用',
@@ -54,6 +54,7 @@ export const zhCN = {
     hideCommand: '收起 ADB 指令',
     targetDevice: '目标设备',
     targetUser: '目标用户空间',
+    loadFailed: '读取失败，无法确认设备状态',
     noResults: '没有匹配的条目',
     unknownError: '发生未知错误',
   },
@@ -62,7 +63,7 @@ export const zhCN = {
     subtitleDisconnected:
       'Lyxii ADB 直接在浏览器中通过 WebUSB 与 Android 设备建立本地 ADB 连接。连接后仅执行只读信息查询，不会自动修改任何设备数据。',
     connectBtn: '选择并连接 USB 设备',
-    connectMockBtn: __LYXII_ENABLE_MOCK__ ? '连接测试模拟设备（仅测试环境）' : '',
+    ...(__LYXII_ENABLE_MOCK__ ? { connectMockBtn: '连接测试模拟设备（仅测试环境）' } : {}),
     selectingTitle: '正在等待选择 USB 设备',
     selectingDesc: '请在浏览器弹出的 USB 设备列表中选择开启了 USB 调试的 Android 设备。',
     connectingTitle: '正在建立 ADB 会话',
@@ -88,8 +89,8 @@ export const zhCN = {
     keyModeSessionDesc:
       '私钥仅保存在当前页面内存中，关闭标签页后立即销毁，更适合公共或临时设备。',
     keyModePersistentDesc:
-      '私钥保存在本机浏览器 IndexedDB 中，再次访问时无需重新在手机上确认授权。',
-    keyFingerprint: '当前密钥指纹（SHA-256 摘要）',
+      '私钥将以未加密形式保存在本站的 IndexedDB 中。仅在个人电脑上使用。切回标签页模式会删除持久副本。',
+    keyFingerprint: '本地公钥标识（SHA-256 前缀）',
     keyNoneGenerated: '尚未生成密钥（首次连接时自动生成）',
     clearKeyBtn: '清除浏览器本地密钥',
     clearKeyConfirmTitle: '清除浏览器中的 ADB 密钥？',

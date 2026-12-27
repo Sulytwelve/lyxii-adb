@@ -335,7 +335,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
       selectedUserId,
       setSelectedUserId,
       connectUsbDevice,
-      connectMockDevice,
+      ...(__LYXII_ENABLE_MOCK__ ? { connectMockDevice } : {}),
       disconnectDevice,
       refreshOverview,
       setKeyPersistenceMode,

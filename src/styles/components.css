@@ -10,6 +10,10 @@
   overflow: hidden;
 }
 
+.app-shell[data-connected="false"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 /* Expressive Navigation Rail (pure tonal separation, zero harsh borders) */
 .nav-rail {
   display: flex;

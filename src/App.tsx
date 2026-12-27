@@ -42,12 +42,14 @@ function WorkspaceShell() {
 
   return (
     <div className="app-shell" data-connected={isConnected}>
-      <NavigationRail
-        activeSection={activeSection}
-        onSelectSection={setActiveSection}
-        expanded={railExpanded}
-        onToggleExpand={() => setRailExpanded((prev) => !prev)}
-      />
+      {isConnected && (
+        <NavigationRail
+          activeSection={activeSection}
+          onSelectSection={setActiveSection}
+          expanded={railExpanded}
+          onToggleExpand={() => setRailExpanded((prev) => !prev)}
+        />
+      )}
 
       <div className="app-main">
         <div className="workspace-frame">

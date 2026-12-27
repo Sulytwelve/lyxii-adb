@@ -10,6 +10,7 @@ import { SegmentedButton } from './SegmentedButton';
 
 export function ConnectionGate() {
   const { t } = useI18n();
+  const adb = useAdb();
   const {
     capability,
     phase,
@@ -17,10 +18,10 @@ export function ConnectionGate() {
     keyStatus,
     connectUsbDevice,
     disconnectDevice,
-    connectMockDevice,
     setKeyPersistenceMode,
     clearLocalKeys,
-  } = useAdb();
+  } = adb;
+  const connectMockDevice = __LYXII_ENABLE_MOCK__ ? adb.connectMockDevice : undefined;
 
   const [confirmClearKey, setConfirmClearKey] = useState(false);
 

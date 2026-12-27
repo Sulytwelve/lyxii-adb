@@ -126,14 +126,16 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
           </div>
 
           {/* Mobile-only Transfer Center trigger (since bottom nav omits rail footer) */}
-          <IconButton
-            icon="swap_vert"
-            label={t.nav.transfers}
-            tonal
-            active={drawerOpen || activeCount > 0}
-            onClick={toggleDrawer}
-            className="top-app-bar__mobile-transfer"
-          />
+          {client && (
+            <IconButton
+              icon="swap_vert"
+              label={t.nav.transfers}
+              tonal
+              active={drawerOpen || activeCount > 0}
+              onClick={toggleDrawer}
+              className="top-app-bar__mobile-transfer"
+            />
+          )}
 
           <Button
             variant="surface"
