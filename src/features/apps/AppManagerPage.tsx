@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
   downloadEntriesToDirectory,
@@ -9,10 +9,8 @@ import {
 import {
   executeVerifiedPackageAction,
   inspectSinglePackage,
-  installApkFiles,
   listPackageInventory,
   previewPackageActionCommand,
-  type ApkInstallProgress,
   type PackageActionKind,
   type PackageInventory,
   type PackageInventoryEntry,
@@ -25,13 +23,13 @@ import { CommandPreview } from '../../components/CommandPreview';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { ShapeEmblem } from '../../components/M3Shapes';
-import { ExpressiveLoader, LinearProgress } from '../../components/Progress';
+import { ExpressiveLoader } from '../../components/Progress';
 import { SegmentedButton } from '../../components/SegmentedButton';
 import { useI18n } from '../../i18n';
 import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
 import { useTransfers } from '../../state/transfer-context';
-import { formatBytes } from '../../utils/format';
+import { InstallBundleDialog } from './InstallBundleDialog';
 
 type AppCategoryTab = 'user' | 'system' | 'disabled' | 'uninstalled';
 
@@ -57,16 +55,12 @@ export function AppManagerPage() {
   const [lastResult, setLastResult] = useState<VerifiedPackageActionResult | null>(null);
 
   const [installOpen, setInstallOpen] = useState(false);
-  const [installFiles, setInstallFiles] = useState<File[]>([]);
-  const [allowDowngrade, setAllowDowngrade] = useState(false);
-  const [installProgress, setInstallProgress] = useState<ApkInstallProgress | null>(null);
-  const [installing, setInstalling] = useState(false);
-  const apkInputRef = useRef<HTMLInputElement | null>(null);
-  const installAbortRef = useRef<AbortController | null>(null);
+  const [droppedInstallFiles, setDroppedInstallFiles] = useState<File[] | null>(null);
+  const [pageDragActive, setPageDragActive] = useState(false);
 
   const sequence = useRef(0);
   const detailSeq = useRef(0);
-  useEffect(() => () => { installAbortRef.current?.abort(); detailSeq.current++; }, []);
+  useEffect(() => () => { detailSeq.current++; }, []);
   const loadInventory = useCallback(async () => {
     if (!client) return;
     const seq = ++sequence.current;
@@ -230,32 +224,13 @@ export function AppManagerPage() {
     }
   };
 
-  const startApkInstall = async () => {
-    if (installing || installFiles.length === 0) return;
-    const controller = new AbortController();
-    installAbortRef.current = controller;
-    setInstalling(true);
-    setInstallProgress(null);
-
-    try {
-      await installApkFiles(client, installFiles, {
-        userId: selectedUserId,
-        allowDowngrade,
-        signal: controller.signal,
-        onProgress: setInstallProgress,
-      });
-      showSnackbar(t.apps.installSuccess);
-      setInstallOpen(false);
-      setInstallFiles([]);
-      setAllowDowngrade(false);
-      setInstallProgress(null);
-      await loadInventory();
-    } catch (err) {
-      showSnackbar(normalizeAdbError(err).message, 'error');
-    } finally {
-      setInstalling(false);
-      installAbortRef.current = null;
-    }
+  const handlePageDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setPageDragActive(false);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length === 0) return;
+    setDroppedInstallFiles(files);
+    setInstallOpen(true);
   };
 
   const users = overview?.users ?? [
@@ -265,7 +240,26 @@ export function AppManagerPage() {
     [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
 
   return (
-    <div className="page-container" data-testid="apps-page">
+    <div
+      className="page-container"
+      style={{ position: 'relative' }}
+      data-testid="apps-page"
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (!installOpen) setPageDragActive(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setPageDragActive(false);
+      }}
+      onDrop={handlePageDrop}
+    >
+      {pageDragActive ? (
+        <div className="fm-drop-overlay">
+          <Icon name="install_mobile" size={44} filled />
+          <span className="md-title-large">{t.apps.installDropHint}</span>
+          <span className="md-body-small">{t.apps.installDropSub}</span>
+        </div>
+      ) : null}
       {/* Primary Category Connected Group + Install Action */}
       <div
         style={{
@@ -294,9 +288,7 @@ export function AppManagerPage() {
             size="sm"
             icon="install_mobile"
             onClick={() => {
-              setInstallFiles([]);
-              setAllowDowngrade(false);
-              setInstallProgress(null);
+              setDroppedInstallFiles(null);
               setInstallOpen(true);
             }}
             data-testid="apps-install-btn"
@@ -653,109 +645,20 @@ export function AppManagerPage() {
         ) : null}
       </Dialog>
 
-      {/* Install APK / Split APK Dialog with Wavy Linear Progress */}
-      <Dialog
+      {/* Upgraded APK / APKS / XAPK / APKM Installer Dialog */}
+      <InstallBundleDialog
         open={installOpen}
-        title={t.apps.installModalTitle}
-        icon="install_mobile"
-        onClose={() => !installing && setInstallOpen(false)}
-        footer={
-          <>
-            <Button
-              variant="text"
-              disabled={installing && installProgress?.stage === 'committing'}
-              onClick={() => {
-                if (installing) {
-                  installAbortRef.current?.abort();
-                } else {
-                  setInstallOpen(false);
-                }
-              }}
-            >
-              {t.common.cancel}
-            </Button>
-            <Button
-              variant="filled"
-              disabled={installing || installFiles.length === 0}
-              onClick={() => void startApkInstall()}
-            >
-              {t.apps.installStartBtn}
-            </Button>
-          </>
-        }
-      >
-        <p className="md-body-small" style={{ margin: 0 }}>
-          {t.apps.installModalDesc}
-        </p>
-
-        <input
-          ref={apkInputRef}
-          type="file"
-          accept=".apk"
-          multiple
-          hidden
-          onChange={(e) => {
-            const list = e.target.files ? Array.from(e.target.files) : [];
-            setInstallFiles(list);
-            e.target.value = '';
-          }}
-        />
-
-        <div>
-          <Button
-            variant="tonal"
-            size="sm"
-            icon="upload_file"
-            disabled={installing}
-            onClick={() => apkInputRef.current?.click()}
-          >
-            {t.apps.installChooseFiles}
-          </Button>
-        </div>
-
-        <div className="spec-list">
-          <strong>{t.common.targetDevice} · {deviceSummary}</strong>
-          <span>{t.common.targetUser} · User {selectedUserId}</span>
-        </div>
-        {installFiles.length > 0 ? (
-          <div className="cmd-preview">
-            <pre className="cmd-preview__code">
-              {installFiles.map((f) => `${f.name} (${formatBytes(f.size)})`).join('\n')}
-            </pre>
-          </div>
-        ) : null}
-
-        <label style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.875rem' }}>
-          <input
-            type="checkbox"
-            checked={allowDowngrade}
-            disabled={installing}
-            onChange={(e) => setAllowDowngrade(e.target.checked)}
-          />
-          <span>{t.apps.installAllowDowngrade}</span>
-        </label>
-
-        {installProgress ? (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <span className="md-body-small tabular">
-              {fmt(t.apps.installingStage, {
-                done: Math.min(installProgress.totalFiles, installProgress.fileIndex + 1),
-                total: installProgress.totalFiles,
-              })}{' '}
-              {installProgress.currentFileName} ({formatBytes(installProgress.transferredBytes)} /{' '}
-              {formatBytes(installProgress.totalBytes)})
-            </span>
-            <LinearProgress
-              wavy
-              value={
-                installProgress.totalBytes > 0
-                  ? (installProgress.transferredBytes / installProgress.totalBytes) * 100
-                  : null
-              }
-            />
-          </div>
-        ) : null}
-      </Dialog>
+        client={client}
+        overview={overview}
+        userId={selectedUserId}
+        deviceSummary={deviceSummary}
+        initialFiles={droppedInstallFiles}
+        onClose={() => {
+          setInstallOpen(false);
+          setDroppedInstallFiles(null);
+        }}
+        onInstalled={() => void loadInventory()}
+      />
     </div>
   );
 }

@@ -89,6 +89,9 @@ export class MockDeviceClient implements DeviceClient {
       'ro.build.version.security_patch': '2026-11-05',
       'ro.product.cpu.abi': 'arm64-v8a',
       'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a,armeabi',
+      'ro.sf.lcd_density': '480',
+      'persist.sys.locale': 'zh-CN',
+      'ro.product.locale': 'en-US',
     };
 
     const now = Math.floor(Date.now() / 1000);
@@ -265,6 +268,26 @@ export class MockDeviceClient implements DeviceClient {
           '  voltage: 4215',
           '  temperature: 295',
         ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'wm' && argv[1] === 'density') {
+      return {
+        stdout: 'Physical density: 480\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'settings' && argv[1] === 'get' && argv[2] === 'system' && argv[3] === 'system_locales') {
+      return {
+        stdout: 'zh-Hans-CN,en-US\n',
         stderr: '',
         exitCode: 0,
         protocol: 'shell-v2',
