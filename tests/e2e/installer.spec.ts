@@ -85,6 +85,10 @@ test.describe('APK / APKS / XAPK / APKM installer & OBB E2E flows', () => {
     await expect(review).toContainText('splits/base-zh.apk');
     // Incompatible splits are collapsed in skipped details, not checked
     await expect(review.locator('[data-testid^="install-split-"]')).toHaveCount(4);
+    if (process.env.LYXII_NEW_SHOTS_DIR) {
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${process.env.LYXII_NEW_SHOTS_DIR}/qa-installer-apks-review.png` });
+    }
 
     // Install compatible splits cleanly
     await page.getByTestId('install-submit-btn').click();

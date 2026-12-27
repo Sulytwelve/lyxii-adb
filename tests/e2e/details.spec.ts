@@ -4,8 +4,10 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
   test('inspects all raw groups, enforces sensitive masking & redacted export, converts IDs, and triggers BT settings on desktop', async ({
     page,
   }) => {
+    const shotsDir = process.env.LYXII_NEW_SHOTS_DIR;
     await page.setViewportSize({ width: 1280, height: 840 });
     await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
     await page.getByTestId('connect-mock-btn').click();
     await page.getByTestId('overview-drop-zone').waitFor();
 
@@ -20,6 +22,10 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     await expect(aidField).toBeVisible();
     await expect(aidField).not.toContainText('9a8b7c6d5e4f3021');
     await expect(aidField).toContainText('3021');
+    if (shotsDir) {
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${shotsDir}/qa-details-identifiers-desktop.png` });
+    }
 
     const gsfLink = page.getByTestId('ext-link-gsf_id_decimal');
     await expect(gsfLink).toHaveAttribute('href', 'https://www.google.com/android/uncertified/');
@@ -46,6 +52,12 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
 
     await page.getByTestId('id-converter-input').fill('38400000-8cf0-11bd-b23e-10b96e4ef00d');
     await expect(page.getByTestId('conv-hex32_lo')).toHaveText('384000008cf011bdb23e10b96e4ef00d');
+    if (shotsDir) {
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.waitForTimeout(250);
+      await page.screenshot({ path: `${shotsDir}/qa-details-converter-dark.png` });
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+    }
 
     // 4. Lazy-load remaining groups and verify raw / derived / restricted states
     await page.getByTestId('details-tab-system').click();
@@ -97,9 +109,19 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     await expect(nav.locator('.nav-rail__items > button:visible')).toHaveCount(5);
 
     // Enter Device Details from Overview Hero
+    const shotsDir = process.env.LYXII_NEW_SHOTS_DIR;
+    if (shotsDir) {
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `${shotsDir}/qa-mobile-overview-entry-dark.png` });
+    }
     await page.getByTestId('overview-open-details-btn').click();
     await expect(page.getByTestId('details-page')).toBeVisible();
     await expect(page.getByTestId('inspector-field-android_id')).toBeVisible();
+    if (shotsDir) {
+      await page.waitForTimeout(350);
+      await page.screenshot({ path: `${shotsDir}/qa-mobile-details-dark.png` });
+    }
 
     // Zero horizontal overflow on 390px mobile
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

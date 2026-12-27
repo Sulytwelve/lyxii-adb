@@ -410,6 +410,8 @@ export const zhCN = {
     searchPlaceholder: '搜索字段、属性键、传感器、挂载点、GSF、MAC、温度…',
     refreshCurrent: '刷新当前分组',
     refreshAll: '刷新全部',
+    loadAllForSearch: '加载全部 7 个分组以完整搜索',
+    searchLoadedCount: '当前搜索范围：已加载 {loaded} / {total} 个分组',
     exportBtn: '导出快照',
     revealSensitive: '显示敏感标识',
     hideSensitive: '遮蔽敏感标识',

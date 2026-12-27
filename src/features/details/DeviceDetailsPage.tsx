@@ -121,6 +121,18 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
     await Promise.all(Array.from(targets).map((g) => loadGroup(g, true)));
   };
 
+  const handleLoadAllGroups = async () => {
+    if (!client) return;
+    const queryable = INSPECTOR_GROUPS.map((g) => g.id).filter((id) => id !== 'converter');
+    await Promise.all(queryable.map((g) => loadGroup(g, false)));
+  };
+
+  const loadedQueryableCount = useMemo(
+    () => INSPECTOR_GROUPS.filter((g) => g.id !== 'converter' && Boolean(snapshots[g.id])).length,
+    [snapshots],
+  );
+  const totalQueryableCount = INSPECTOR_GROUPS.length - 1;
+
   const resolveI18nKey = useCallback(
     (key: string | undefined, fallback?: string): string => {
       if (!key) return fallback ?? '';
@@ -607,6 +619,29 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
         <IdConverterCard preset={converterPreset} />
       ) : (
         <>
+          {query && loadedQueryableCount < totalQueryableCount ? (
+            <div className="notice-banner notice-banner--info">
+              <Icon name="search" size={18} />
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flex: 1, flexWrap: 'wrap' }}>
+                <span className="md-body-small" style={{ color: 'inherit' }}>
+                  {fmt(t.details.searchLoadedCount, {
+                    loaded: loadedQueryableCount,
+                    total: totalQueryableCount,
+                  })}
+                </span>
+                <Button
+                  variant="tonal"
+                  size="sm"
+                  icon="refresh"
+                  onClick={() => void handleLoadAllGroups()}
+                  data-testid="details-load-all-search-btn"
+                >
+                  {t.details.loadAllForSearch}
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           {matchesConverterKeyword ? (
             <div className="notice-banner notice-banner--info">
               <Icon name="calculate" size={20} filled />

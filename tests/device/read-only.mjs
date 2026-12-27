@@ -22,6 +22,7 @@ try {
       ['rule scan', '遥测组件', page.getByTestId('scan-version')],
       ['Shizuku inspection', 'Shizuku 启动', page.getByTestId('shizuku-service-badge').or(page.getByText('设备上未检测到 Shizuku', { exact: true }))],
       ['user applications', '应用管理', page.getByTestId('apps-page').locator('.list-entry').first().or(page.getByText('没有匹配的条目', { exact: true }))],
+      ['raw device details', '设备详情', page.getByTestId('inspector-field-android_id')],
     ]) {
       step = label;
       await page.getByRole('navigation').getByRole('button', { name: button, exact: true }).click();

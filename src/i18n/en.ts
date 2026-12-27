@@ -413,6 +413,8 @@ export const en: TranslationSchema = {
     searchPlaceholder: 'Filter fields, props, sensors, mounts, GSF, MAC, thermal…',
     refreshCurrent: 'Refresh tab',
     refreshAll: 'Refresh all',
+    loadAllForSearch: 'Load all 7 groups for full search',
+    searchLoadedCount: 'Searching {loaded} of {total} loaded groups',
     exportBtn: 'Export snapshot',
     revealSensitive: 'Reveal sensitive IDs',
     hideSensitive: 'Mask sensitive IDs',

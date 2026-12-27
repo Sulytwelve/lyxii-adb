@@ -2470,6 +2470,12 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   width: max-content;
 }
 
+.details-tabs-group .md-connected-group__item {
+  flex: none;
+  white-space: nowrap;
+  height: 38px;
+}
+
 .inspector-row {
   display: flex;
   align-items: flex-start;
