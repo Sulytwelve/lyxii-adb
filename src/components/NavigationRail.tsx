@@ -52,7 +52,7 @@ export function NavigationRail({
         {expanded ? (
           <div className="nav-rail__brand">
             <span className="nav-rail__brand-mark" aria-hidden="true">
-              <Icon name="usb" size={20} filled />
+              <img src="/favicon.svg" alt="" width={28} height={28} />
             </span>
             <span>{t.app.name}</span>
           </div>
