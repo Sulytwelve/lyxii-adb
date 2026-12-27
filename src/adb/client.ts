@@ -81,37 +81,35 @@ function createSessionId(): string {
  */
 function toTangoReadableStream(
   source: ReadableStream<Uint8Array>,
-  signal?: AbortSignal,
+  signal: AbortSignal,
+  onError: (error: unknown) => void,
 ): TangoReadableStream<Uint8Array> {
   const reader = source.getReader();
-  const onAbort = () => {
-    void reader.cancel(signal?.reason ?? new DOMException('Aborted', 'AbortError'));
+  const cancel = () => { void reader.cancel(signal.reason).catch(() => undefined); };
+  signal.addEventListener('abort', cancel, { once: true });
+  const release = () => {
+    signal.removeEventListener('abort', cancel);
+    reader.releaseLock();
   };
-  if (signal) {
-    if (signal.aborted) {
-      onAbort();
-    } else {
-      signal.addEventListener('abort', onAbort, { once: true });
-    }
-  }
-
   return new TangoReadableStream<Uint8Array>({
     async pull(controller) {
-      if (signal?.aborted) {
-        controller.error(new AdbAppError('ABORTED', 'Upload cancelled.'));
-        return;
-      }
-      const { done, value } = await reader.read();
-      if (done) {
-        signal?.removeEventListener('abort', onAbort);
-        controller.close();
-      } else if (value) {
-        controller.enqueue(value);
+      try {
+        const { done, value } = await reader.read();
+        signal.throwIfAborted();
+        if (done) {
+          release();
+          controller.close();
+        } else {
+          controller.enqueue(value);
+        }
+      } catch (error) {
+        onError(error);
+        release();
+        controller.error(error);
       }
     },
     async cancel(reason) {
-      signal?.removeEventListener('abort', onAbort);
-      await reader.cancel(reason);
+      try { await reader.cancel(reason); } finally { release(); }
     },
   });
 }
@@ -134,9 +132,8 @@ export class TangoAdbDeviceClient implements DeviceClient {
     this.usbDevice = usbDevice;
     this.transportInfo = transportInfo;
 
-    void this.adb.disconnected.then(() => {
-      this.handleUnexpectedDisconnect();
-    });
+    const disconnected = () => this.handleUnexpectedDisconnect();
+    void this.adb.disconnected.then(disconnected, disconnected);
 
     if (typeof navigator !== 'undefined' && 'usb' in navigator) {
       this.usbDisconnectHandler = (event: USBConnectionEvent) => {
@@ -154,6 +151,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
     onSelecting?: () => void;
     onConnecting?: () => void;
     onAuthorizing?: () => void;
+    signal?: AbortSignal;
   }): Promise<TangoAdbDeviceClient> {
     const capability = checkWebUsbCapability();
     if (!capability.supported) {
@@ -175,6 +173,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
       throw normalizeAdbError(error);
     }
 
+    options.signal?.throwIfAborted();
     if (!device) {
       throw new AdbAppError('USER_CANCELLED', 'No USB device selected.');
     }
@@ -189,14 +188,18 @@ export class TangoAdbDeviceClient implements DeviceClient {
       keyMode: KeyPersistenceMode;
       onConnecting?: () => void;
       onAuthorizing?: () => void;
+      signal?: AbortSignal;
     },
   ): Promise<TangoAdbDeviceClient> {
     options.onConnecting?.();
 
     let connection;
+    const closeUsb = () => { void device.raw.close().catch(() => undefined); };
     try {
       connection = await device.connect();
+      options.signal?.throwIfAborted();
     } catch (error) {
+      if (device.raw.opened) await device.raw.close().catch(() => undefined);
       throw normalizeAdbError(error);
     }
 
@@ -210,6 +213,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
       }
     };
 
+    // Tango owns both stream locks during authentication. Closing the USB
+    // handle interrupts a pending bulk read even if the phone never answers.
+    options.signal?.addEventListener('abort', closeUsb, { once: true });
     try {
       const transport = await AdbDaemonTransport.authenticate({
         serial: device.serial,
@@ -219,10 +225,14 @@ export class TangoAdbDeviceClient implements DeviceClient {
       });
 
       const adb = new Adb(transport);
+      if (options.signal?.aborted) {
+        await adb.close().catch(() => undefined);
+        options.signal.throwIfAborted();
+      }
       const raw = device.raw;
       const transportInfo: DeviceTransportInfo = {
         sessionId: createSessionId(),
-        serial: device.serial,
+        serial: sanitizeUntrustedText(device.serial),
         usbProductName: raw.productName ? sanitizeUntrustedText(raw.productName) : null,
         usbManufacturerName: raw.manufacturerName
           ? sanitizeUntrustedText(raw.manufacturerName)
@@ -249,6 +259,8 @@ export class TangoAdbDeviceClient implements DeviceClient {
         // Ignore cleanup errors
       }
       throw normalizeAdbError(error);
+    } finally {
+      options.signal?.removeEventListener('abort', closeUsb);
     }
   }
 
@@ -310,21 +322,23 @@ export class TangoAdbDeviceClient implements DeviceClient {
       throw new AdbAppError('ABORTED', 'Command cancelled.');
     }
 
+    mergedSignal.throwIfAborted();
     try {
       const shellProto = this.adb.subprocess.shellProtocol;
       if (shellProto && shellProto.isSupported) {
         const proc = await shellProto.spawn(commandString);
         const onAbort = () => {
-          void proc.kill();
+          void Promise.resolve(proc.kill()).catch(() => undefined);
         };
         mergedSignal.addEventListener('abort', onAbort, { once: true });
-
         try {
+          mergedSignal.throwIfAborted();
           const [stdoutBytes, stderrBytes, exitCode] = await Promise.all([
             collectTangoStream(proc.stdout),
             collectTangoStream(proc.stderr),
             proc.exited,
           ]);
+          mergedSignal.throwIfAborted();
           const decoder = new TextDecoder('utf-8', { fatal: false });
           return {
             stdout: decoder.decode(stdoutBytes),
@@ -333,6 +347,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
             protocol: 'shell-v2',
             commandPreview: `adb shell ${commandString}`,
           };
+        } catch (error) {
+          onAbort();
+          throw error;
         } finally {
           mergedSignal.removeEventListener('abort', onAbort);
         }
@@ -340,14 +357,16 @@ export class TangoAdbDeviceClient implements DeviceClient {
 
       const proc = await this.adb.subprocess.noneProtocol.spawn(commandString);
       const onAbort = () => {
-        void proc.kill();
+        void Promise.resolve(proc.kill()).catch(() => undefined);
       };
       mergedSignal.addEventListener('abort', onAbort, { once: true });
       try {
+        mergedSignal.throwIfAborted();
         const [outputBytes] = await Promise.all([
           collectTangoStream(proc.output),
           proc.exited,
         ]);
+        mergedSignal.throwIfAborted();
         const decoder = new TextDecoder('utf-8', { fatal: false });
         return {
           stdout: decoder.decode(outputBytes),
@@ -356,6 +375,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
           protocol: 'legacy',
           commandPreview: `adb shell ${commandString}`,
         };
+      } catch (error) {
+        onAbort();
+        throw error;
       } finally {
         mergedSignal.removeEventListener('abort', onAbort);
       }
@@ -380,16 +402,17 @@ export class TangoAdbDeviceClient implements DeviceClient {
       ? AbortSignal.any([this.sessionAbort.signal, options.signal])
       : this.sessionAbort.signal;
 
+    mergedSignal.throwIfAborted();
     try {
       const shellProto = this.adb.subprocess.shellProtocol;
       if (shellProto && shellProto.isSupported) {
         const proc = await shellProto.spawn(commandString);
         const onAbort = () => {
-          void proc.kill();
+          void Promise.resolve(proc.kill()).catch(() => undefined);
         };
         mergedSignal.addEventListener('abort', onAbort, { once: true });
-
         try {
+          mergedSignal.throwIfAborted();
           const writePromise = pipeNativeToTangoWritable(stdin, proc.stdin, mergedSignal);
           const [stdoutBytes, stderrBytes, exitCode] = await Promise.all([
             collectTangoStream(proc.stdout),
@@ -397,6 +420,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
             proc.exited,
             writePromise,
           ]);
+          mergedSignal.throwIfAborted();
           const decoder = new TextDecoder('utf-8', { fatal: false });
           return {
             stdout: decoder.decode(stdoutBytes),
@@ -405,6 +429,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
             protocol: 'shell-v2',
             commandPreview: `adb shell ${commandString}`,
           };
+        } catch (error) {
+          onAbort();
+          throw error;
         } finally {
           mergedSignal.removeEventListener('abort', onAbort);
         }
@@ -412,16 +439,18 @@ export class TangoAdbDeviceClient implements DeviceClient {
 
       const proc = await this.adb.subprocess.noneProtocol.spawn(commandString);
       const onAbort = () => {
-        void proc.kill();
+        void Promise.resolve(proc.kill()).catch(() => undefined);
       };
       mergedSignal.addEventListener('abort', onAbort, { once: true });
       try {
+        mergedSignal.throwIfAborted();
         const writePromise = pipeNativeToTangoWritable(stdin, proc.stdin, mergedSignal);
         const [outputBytes] = await Promise.all([
           collectTangoStream(proc.output),
           proc.exited,
           writePromise,
         ]);
+        mergedSignal.throwIfAborted();
         const decoder = new TextDecoder('utf-8', { fatal: false });
         return {
           stdout: decoder.decode(outputBytes),
@@ -430,6 +459,9 @@ export class TangoAdbDeviceClient implements DeviceClient {
           protocol: 'legacy',
           commandPreview: `adb shell ${commandString}`,
         };
+      } catch (error) {
+        onAbort();
+        throw error;
       } finally {
         mergedSignal.removeEventListener('abort', onAbort);
       }
@@ -469,7 +501,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
     const normalized = normalizeDevicePath(path);
     const sync = await this.adb.sync();
     try {
-      const info = sync.supportsStat ? await sync.stat(normalized) : await sync.lstat(normalized);
+      const info = await sync.lstat(normalized);
       const name = normalized === '/' ? '/' : normalized.slice(normalized.lastIndexOf('/') + 1);
       return {
         name: sanitizeUntrustedText(name),
@@ -515,11 +547,12 @@ export class TangoAdbDeviceClient implements DeviceClient {
     };
 
     try {
+      mergedSignal.throwIfAborted();
       const tangoStream = sync.read(normalized);
       const reader = tangoStream.getReader();
 
       const onAbort = () => {
-        void reader.cancel();
+        void reader.cancel().catch(() => undefined);
         void disposeOnce();
       };
       mergedSignal.addEventListener('abort', onAbort, { once: true });
@@ -535,6 +568,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           }
           try {
             const { done, value } = await reader.read();
+            mergedSignal.throwIfAborted();
             if (done) {
               mergedSignal.removeEventListener('abort', onAbort);
               await disposeOnce();
@@ -571,23 +605,37 @@ export class TangoAdbDeviceClient implements DeviceClient {
       ? AbortSignal.any([this.sessionAbort.signal, request.signal])
       : this.sessionAbort.signal;
 
+    // Tango waits for an OK packet even when the local source fails.
+    // Tear down the sync socket on abort/read failure to unblock that wait.
+    let sourceError: unknown;
+    let closing: Promise<void> | undefined;
+    const dispose = () => closing ??= Promise.resolve(sync.dispose()).catch(() => undefined);
+    const interrupt = () => { void dispose(); };
+    mergedSignal.addEventListener('abort', interrupt, { once: true });
     try {
-      const tangoStream = toTangoReadableStream(request.stream, mergedSignal);
+      mergedSignal.throwIfAborted();
+      const tangoStream = toTangoReadableStream(request.stream, mergedSignal, (error) => {
+        sourceError = error;
+        interrupt();
+      });
       await sync.write({
         filename: normalized,
         file: tangoStream,
         permission: request.permission ?? 0o644,
         mtime: request.mtime,
       });
+      mergedSignal.throwIfAborted();
+      if (sourceError) throw sourceError;
     } catch (error) {
       if (mergedSignal.aborted) {
         throw this.disconnectedFlag
           ? new AdbAppError('DISCONNECTED', 'Device disconnected during upload.')
           : new AdbAppError('ABORTED', 'Upload cancelled.');
       }
-      throw normalizeAdbError(error);
+      throw normalizeAdbError(sourceError ?? error);
     } finally {
-      await sync.dispose();
+      mergedSignal.removeEventListener('abort', interrupt);
+      await dispose();
     }
   }
 
@@ -622,8 +670,12 @@ async function collectTangoStream(
         break;
       }
       if (value && value.byteLength > 0) {
-        chunks.push(value);
         total += value.byteLength;
+        if (total > 8 * 1024 * 1024) {
+          void reader.cancel().catch(() => undefined);
+          throw new AdbAppError('STREAM_LIMIT_EXCEEDED', 'Shell output exceeded 8 MiB.');
+        }
+        chunks.push(value);
       }
     }
   } finally {

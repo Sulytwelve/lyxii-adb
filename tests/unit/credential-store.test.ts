@@ -55,4 +55,15 @@ describe('LyxiiCredentialStore', () => {
     expect(afterClear.hasPersistedKey).toBe(false);
     expect(afterClear.fingerprint).toBeNull();
   });
+
+  it('serializes clear behind pending generation and does not resurrect another tab’s deleted key', async () => {
+    const store = new LyxiiCredentialStore('test', 'persistent');
+    await Promise.all([store.generateKey(), store.clearLocalKeys()]);
+    expect((await store.getStatus()).hasActiveKey).toBe(false);
+    await store.generateKey();
+    const other = new LyxiiCredentialStore('test', 'persistent');
+    expect((await other.iterateKeys().next()).done).toBe(false);
+    await store.clearLocalKeys();
+    expect((await other.iterateKeys().next()).done).toBe(true);
+  });
 });

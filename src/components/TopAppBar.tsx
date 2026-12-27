@@ -45,7 +45,7 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
       <div className="top-app-bar__row">
         <div className="top-app-bar__left">
           <h1 className="top-app-bar__title">{sectionTitle[activeSection]}</h1>
-          {client?.transportInfo.isMock ? (
+          {__LYXII_ENABLE_MOCK__ && client?.transportInfo.isMock ? (
             <span className="chip chip--pill chip--tertiary top-app-bar__mock-chip">
               <Icon name="science" size={14} />
               {t.topbar.mockBadge}

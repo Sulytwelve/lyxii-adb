@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode, command }) => ({
   plugins: [react()],
   define: {
-    __LYXII_ENABLE_MOCK__: JSON.stringify(mode === 'mock'),
+    __LYXII_ENABLE_MOCK__: JSON.stringify(command === 'serve' && mode === 'mock'),
   },
   build: {
     target: 'es2023',

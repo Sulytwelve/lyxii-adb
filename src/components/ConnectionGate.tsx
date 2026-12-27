@@ -16,6 +16,7 @@ export function ConnectionGate() {
     error,
     keyStatus,
     connectUsbDevice,
+    disconnectDevice,
     connectMockDevice,
     setKeyPersistenceMode,
     clearLocalKeys,
@@ -158,7 +159,11 @@ export function ConnectionGate() {
             ) : null}
 
             <div className="conn-hero__actions">
-              {capability.supported ? (
+              {isBusy && phase !== 'selecting' ? (
+                <Button variant="tonal" onClick={() => void disconnectDevice()}>
+                  {t.common.cancel}
+                </Button>
+              ) : capability.supported ? (
                 <Button
                   variant="filled"
                   size="lg"
@@ -172,7 +177,7 @@ export function ConnectionGate() {
                 </Button>
               ) : null}
 
-              {connectMockDevice ? (
+              {__LYXII_ENABLE_MOCK__ && connectMockDevice ? (
                 <Button
                   variant="tonal"
                   size="lg"
@@ -233,6 +238,7 @@ export function ConnectionGate() {
 
             <SegmentedButton
               ariaLabel={t.connection.keySectionTitle}
+              disabled={isBusy}
               value={keyStatus.mode}
               tone="tonal"
               onChange={(mode) => void setKeyPersistenceMode(mode)}
@@ -270,7 +276,7 @@ export function ConnectionGate() {
                 variant="outlined"
                 size="sm"
                 icon="delete_outline"
-                disabled={!keyStatus.hasActiveKey && !keyStatus.hasPersistedKey}
+                disabled={isBusy || (!keyStatus.hasActiveKey && !keyStatus.hasPersistedKey)}
                 onClick={() => setConfirmClearKey(true)}
               >
                 {t.connection.clearKeyBtn}

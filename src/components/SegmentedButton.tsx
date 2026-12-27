@@ -7,6 +7,7 @@ export interface SegmentedOption<T extends string> {
 }
 
 interface SegmentedButtonProps<T extends string> {
+  disabled?: boolean;
   value: T;
   options: readonly SegmentedOption<T>[];
   onChange: (next: T) => void;
@@ -22,6 +23,7 @@ interface SegmentedButtonProps<T extends string> {
 export function SegmentedButton<T extends string>({
   value,
   options,
+  disabled,
   onChange,
   ariaLabel,
   tone = 'primary',
@@ -38,6 +40,7 @@ export function SegmentedButton<T extends string>({
           <button
             key={opt.value}
             type="button"
+            disabled={disabled}
             aria-pressed={active}
             className={`md-connected-group__item ${active ? 'md-connected-group__item--active' : ''}`}
             onClick={() => onChange(opt.value)}

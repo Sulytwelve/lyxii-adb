@@ -73,6 +73,9 @@ export function AdbProvider({ children }: { children: ReactNode }) {
 
   // Generation counter prevents stale async queries from an old device touching state after switch/disconnect.
   const generationRef = useRef(0);
+  const attemptRef = useRef<AbortController | null>(null);
+  const overviewSeq = useRef(0);
+  const keySeq = useRef(0);
   const clientRef = useRef<DeviceClient | null>(null);
   const unsubDisconnectRef = useRef<(() => void) | null>(null);
 
@@ -80,8 +83,9 @@ export function AdbProvider({ children }: { children: ReactNode }) {
     const store = credentialStoreRef.current;
     if (!store) return;
     try {
+      const seq = ++keySeq.current;
       const next = await store.getStatus();
-      setKeyStatus(next);
+      if (seq === keySeq.current) setKeyStatus(next);
     } catch {
       // ignore IndexedDB unavailable
     }
@@ -98,6 +102,9 @@ export function AdbProvider({ children }: { children: ReactNode }) {
 
   const cleanupCurrentClient = useCallback(async () => {
     generationRef.current += 1;
+    attemptRef.current?.abort();
+    attemptRef.current = null;
+    setSelectedUserId(0);
     unsubDisconnectRef.current?.();
     unsubDisconnectRef.current = null;
     const prev = clientRef.current;
@@ -116,7 +123,10 @@ export function AdbProvider({ children }: { children: ReactNode }) {
 
   const bindConnectedClient = useCallback(
     async (nextClient: DeviceClient) => {
+      if (nextClient.isDisconnected) throw new AdbAppError('DISCONNECTED', 'USB device disconnected.');
+      attemptRef.current = null;
       const gen = ++generationRef.current;
+      const seq = ++overviewSeq.current;
       clientRef.current = nextClient;
       setClient(nextClient);
       setPhase('connected');
@@ -130,6 +140,9 @@ export function AdbProvider({ children }: { children: ReactNode }) {
           return;
         }
         generationRef.current += 1;
+        unsubDisconnectRef.current?.();
+        unsubDisconnectRef.current = null;
+        setSelectedUserId(0);
         clientRef.current = null;
         setClient(null);
         setOverview(null);
@@ -140,6 +153,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
 
       try {
         const nextOverview = await queryDeviceOverview(nextClient);
+        if (seq !== overviewSeq.current) return;
         if (generationRef.current !== gen) {
           return;
         }
@@ -155,7 +169,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
         }
         showSnackbar(normalized.message, 'error');
       } finally {
-        if (generationRef.current === gen) {
+        if (generationRef.current === gen && seq === overviewSeq.current) {
           setOverviewLoading(false);
         }
       }
@@ -167,12 +181,19 @@ export function AdbProvider({ children }: { children: ReactNode }) {
     const store = credentialStoreRef.current;
     if (!store) return;
 
-    await cleanupCurrentClient();
-    const attemptGen = ++generationRef.current;
+    if (attemptRef.current) return;
+    const cleanup = cleanupCurrentClient();
+    const attemptGen = generationRef.current;
+    const controller = new AbortController();
+    attemptRef.current = controller;
+    setPhase('selecting');
+    await cleanup;
+    if (controller.signal.aborted) return;
     setError(null);
 
     try {
       const nextClient = await TangoAdbDeviceClient.connectWithPicker({
+        signal: controller.signal,
         credentialStore: store,
         keyMode: store.getMode(),
         onSelecting: () => {
@@ -203,6 +224,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
         return;
       }
       const normalized = normalizeAdbError(err);
+      attemptRef.current = null;
       if (normalized.code === 'USER_CANCELLED') {
         setPhase(capability.supported ? 'disconnected' : 'unsupported');
         setError(null);
@@ -232,7 +254,10 @@ export function AdbProvider({ children }: { children: ReactNode }) {
   }, [bindConnectedClient, cleanupCurrentClient]);
 
   const disconnectDevice = useCallback(async () => {
-    await cleanupCurrentClient();
+    const cleanup = cleanupCurrentClient();
+    const gen = generationRef.current;
+    await cleanup;
+    if (gen !== generationRef.current) return;
     setError(null);
     setPhase(capability.supported || __LYXII_ENABLE_MOCK__ ? 'disconnected' : 'unsupported');
   }, [capability.supported, cleanupCurrentClient]);
@@ -243,18 +268,20 @@ export function AdbProvider({ children }: { children: ReactNode }) {
       return;
     }
     const gen = generationRef.current;
+    const seq = ++overviewSeq.current;
     setOverviewLoading(true);
     try {
       const next = await queryDeviceOverview(activeClient);
-      if (generationRef.current === gen) {
+      if (generationRef.current === gen && seq === overviewSeq.current) {
         setOverview(next);
+        setSelectedUserId((old) => next.users.some((user) => user.id === old) ? old : next.currentUserId);
       }
     } catch (err) {
-      if (generationRef.current === gen) {
+      if (generationRef.current === gen && seq === overviewSeq.current) {
         showSnackbar(normalizeAdbError(err).message, 'error');
       }
     } finally {
-      if (generationRef.current === gen) {
+      if (generationRef.current === gen && seq === overviewSeq.current) {
         setOverviewLoading(false);
       }
     }
@@ -263,21 +290,31 @@ export function AdbProvider({ children }: { children: ReactNode }) {
   const setKeyPersistenceMode = useCallback(async (mode: KeyPersistenceMode) => {
     const store = credentialStoreRef.current;
     if (!store) return;
-    await store.setPersistenceMode(mode);
+    try {
+      await store.setPersistenceMode(mode);
+    } catch {
+      showSnackbar(t.connection.storageError, 'error');
+    }
     await syncKeyStatus();
-  }, [syncKeyStatus]);
+  }, [showSnackbar, syncKeyStatus, t.connection.storageError]);
 
   const clearLocalKeys = useCallback(async () => {
     const store = credentialStoreRef.current;
     if (!store) return;
-    await store.clearLocalKeys();
+    try {
+      await store.clearLocalKeys();
+      showSnackbar(t.connection.keyClearedToast);
+    } catch {
+      showSnackbar(t.connection.storageError, 'error');
+    }
     await syncKeyStatus();
-    showSnackbar(t.connection.keyClearedToast);
-  }, [showSnackbar, syncKeyStatus, t.connection.keyClearedToast]);
+  }, [showSnackbar, syncKeyStatus, t.connection.keyClearedToast, t.connection.storageError]);
 
   // Clean up USB connection on page unload
   useEffect(() => {
     return () => {
+      generationRef.current += 1;
+      attemptRef.current?.abort();
       unsubDisconnectRef.current?.();
       const current = clientRef.current;
       if (current && !current.isDisconnected) {

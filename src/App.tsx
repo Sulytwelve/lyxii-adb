@@ -16,8 +16,17 @@ import { SnackbarProvider } from './state/snackbar-context';
 import { ThemeProvider } from './state/theme';
 import { TransferProvider } from './state/transfer-context';
 
+function SessionWorkspace() {
+  const { client } = useAdb();
+  return (
+    <TransferProvider key={client?.transportInfo.sessionId ?? 'disconnected'}>
+      <WorkspaceShell />
+    </TransferProvider>
+  );
+}
+
 function WorkspaceShell() {
-  const { phase, client } = useAdb();
+  const { phase, client, selectedUserId, overview } = useAdb();
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
   const [railExpanded, setRailExpanded] = useState(false);
 
@@ -35,19 +44,21 @@ function WorkspaceShell() {
       <div className="app-main">
         <div className="workspace-frame">
           <TopAppBar activeSection={activeSection} />
-          <main className="workspace-body">
+          <main className="workspace-body" key={activeSection}>
             {!isConnected ? (
               <ConnectionGate />
             ) : activeSection === 'overview' ? (
               <OverviewPage />
             ) : activeSection === 'files' ? (
               <FileManagerPage />
+            ) : !overview ? (
+              <OverviewPage />
             ) : activeSection === 'telemetry' ? (
-              <TelemetryPage onNavigate={setActiveSection} />
+              <TelemetryPage key={selectedUserId} onNavigate={setActiveSection} />
             ) : activeSection === 'shizuku' ? (
               <ShizukuPage />
             ) : (
-              <AppManagerPage />
+              <AppManagerPage key={selectedUserId} />
             )}
           </main>
         </div>
@@ -65,9 +76,7 @@ export function App() {
       <I18nProvider>
         <SnackbarProvider>
           <AdbProvider>
-            <TransferProvider>
-              <WorkspaceShell />
-            </TransferProvider>
+            <SessionWorkspace />
           </AdbProvider>
         </SnackbarProvider>
       </I18nProvider>

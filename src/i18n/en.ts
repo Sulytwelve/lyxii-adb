@@ -28,7 +28,7 @@ export const en: TranslationSchema = {
     themeLight: 'Light theme',
     themeDark: 'Dark theme',
     switchLang: 'Switch language',
-    mockBadge: 'Test Mock Device',
+    mockBadge: __LYXII_ENABLE_MOCK__ ? 'Test Mock Device' : '',
   },
   common: {
     unavailable: 'Unavailable',
@@ -59,7 +59,7 @@ export const en: TranslationSchema = {
     subtitleDisconnected:
       'Lyxii ADB talks directly to your Android device in the browser over WebUSB. After connecting, it performs read-only queries only and never modifies your device automatically.',
     connectBtn: 'Select & connect USB device',
-    connectMockBtn: 'Connect test mock device (Test mode only)',
+    connectMockBtn: __LYXII_ENABLE_MOCK__ ? 'Connect test mock device (Test mode only)' : '',
     selectingTitle: 'Waiting for USB device selection',
     selectingDesc: 'Choose an Android device with USB Debugging enabled in the browser picker.',
     connectingTitle: 'Opening ADB session',
@@ -92,6 +92,7 @@ export const en: TranslationSchema = {
     clearKeyConfirmTitle: 'Clear locally stored browser ADB key?',
     clearKeyConfirmBody:
       'This removes only the RSA private key held in browser memory and IndexedDB. Trusted keys stored on your Android device are unaffected — to revoke debugging trust on the phone, open Developer Options → Revoke USB debugging authorizations.',
+    storageError: 'Key storage failed. Check site storage permissions.',
     keyClearedToast: 'Cleared local browser ADB key',
     troubleshootTitle: 'USB troubleshooting & platform notes',
     troubleshootAndroid:

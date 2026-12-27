@@ -26,7 +26,7 @@ export const zhCN = {
     themeLight: '浅色主题',
     themeDark: '深色主题',
     switchLang: '切换语言',
-    mockBadge: '测试模拟设备',
+    mockBadge: __LYXII_ENABLE_MOCK__ ? '测试模拟设备' : '',
   },
   common: {
     unavailable: '不可用',
@@ -57,7 +57,7 @@ export const zhCN = {
     subtitleDisconnected:
       'Lyxii ADB 直接在浏览器中通过 WebUSB 与 Android 设备建立本地 ADB 连接。连接后仅执行只读信息查询，不会自动修改任何设备数据。',
     connectBtn: '选择并连接 USB 设备',
-    connectMockBtn: '连接测试模拟设备（仅测试环境）',
+    connectMockBtn: __LYXII_ENABLE_MOCK__ ? '连接测试模拟设备（仅测试环境）' : '',
     selectingTitle: '正在等待选择 USB 设备',
     selectingDesc: '请在浏览器弹出的 USB 设备列表中选择开启了 USB 调试的 Android 设备。',
     connectingTitle: '正在建立 ADB 会话',
@@ -90,6 +90,7 @@ export const zhCN = {
     clearKeyConfirmTitle: '清除浏览器中的 ADB 密钥？',
     clearKeyConfirmBody:
       '此操作仅清除当前浏览器内存与 IndexedDB 中保存的 RSA 私钥。Android 手机上已信任的调试授权记录仍保存在设备端，如需撤销设备端授权，请在手机的「开发者选项 → 撤销 USB 调试授权」中手动操作。',
+    storageError: '密钥存储不可用或操作失败，请检查网站存储权限。',
     keyClearedToast: '已清除浏览器本地保存的 ADB 密钥',
     troubleshootTitle: 'USB 连接排查与平台说明',
     troubleshootAndroid:

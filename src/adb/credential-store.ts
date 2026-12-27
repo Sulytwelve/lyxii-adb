@@ -21,7 +21,11 @@ function openKeyDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    request.onsuccess = () => resolve(request.result);
+    request.onblocked = () => reject(new Error('Credential database blocked by another tab'));
+    request.onsuccess = () => {
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
   });
 }
 
@@ -56,7 +60,7 @@ async function readPersistedKey(): Promise<Uint8Array | null> {
 
 async function writePersistedKey(keyBuffer: Uint8Array): Promise<void> {
   if (!isIndexedDbAvailable()) {
-    return;
+    throw new Error('IndexedDB unavailable');
   }
   const db = await openKeyDb();
   try {
@@ -65,6 +69,7 @@ async function writePersistedKey(keyBuffer: Uint8Array): Promise<void> {
       const store = tx.objectStore(STORE_NAME);
       const req = store.put(keyBuffer, KEY_SLOT);
       req.onerror = () => reject(req.error ?? new Error('Failed to save ADB key'));
+      tx.onabort = () => reject(tx.error ?? new Error('Credential transaction aborted'));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('IndexedDB write transaction failed'));
     });
@@ -84,6 +89,7 @@ async function deletePersistedKey(): Promise<void> {
       const store = tx.objectStore(STORE_NAME);
       const req = store.delete(KEY_SLOT);
       req.onerror = () => reject(req.error ?? new Error('Failed to clear ADB key'));
+      tx.onabort = () => reject(tx.error ?? new Error('Credential transaction aborted'));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('IndexedDB delete transaction failed'));
     });
@@ -126,6 +132,16 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
   private readonly appName: string;
   private mode: KeyPersistenceMode;
   private sessionKey: Uint8Array | null = null;
+  // Serialize generation, persistence and deletion. A clear requested during
+  // WebCrypto generation must run after the pending write, even if it fails.
+  private tail: Promise<void> = Promise.resolve();
+
+  private serialize<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(action);
+    this.tail = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
   private listeners = new Set<() => void>();
 
   constructor(appName = 'LyxiiADB', initialMode?: KeyPersistenceMode) {
@@ -156,28 +172,30 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
     return this.mode;
   }
 
-  async setPersistenceMode(nextMode: KeyPersistenceMode): Promise<void> {
-    if (this.mode === nextMode) {
-      return;
-    }
-    this.mode = nextMode;
-    saveModePreference(nextMode);
-
-    if (nextMode === 'persistent') {
-      if (this.sessionKey) {
-        await writePersistedKey(this.sessionKey);
-      }
-    } else {
-      const existing = await readPersistedKey();
-      if (existing && !this.sessionKey) {
+  setPersistenceMode(nextMode: KeyPersistenceMode): Promise<void> {
+    return this.serialize(async () => {
+      if (this.mode === nextMode) return;
+      if (nextMode === 'persistent') {
+        if (!isIndexedDbAvailable()) throw new Error('IndexedDB unavailable');
+        if (this.sessionKey) await writePersistedKey(this.sessionKey);
+        else await readPersistedKey(); // Probe access before committing the preference.
+        this.sessionKey = null;
+      } else {
+        const existing = await readPersistedKey();
+        await deletePersistedKey();
         this.sessionKey = existing;
       }
-      await deletePersistedKey();
-    }
-    this.emit();
+      this.mode = nextMode;
+      saveModePreference(nextMode);
+      this.emit();
+    });
   }
 
-  async generateKey(): Promise<AdbPrivateKey> {
+  generateKey(): Promise<AdbPrivateKey> {
+    return this.serialize(() => this.createKey());
+  }
+
+  private async createKey(): Promise<AdbPrivateKey> {
     const keyPair = await crypto.subtle.generateKey(
       {
         name: 'RSASSA-PKCS1-v1_5',
@@ -189,10 +207,10 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
       ['sign', 'verify'],
     );
     const pkcs8 = new Uint8Array(await crypto.subtle.exportKey('pkcs8', keyPair.privateKey));
-    this.sessionKey = pkcs8;
-
     if (this.mode === 'persistent') {
       await writePersistedKey(pkcs8);
+    } else {
+      this.sessionKey = pkcs8;
     }
 
     this.emit();
@@ -203,23 +221,22 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
   }
 
   async *iterateKeys(): AsyncGenerator<AdbPrivateKey, void, void> {
-    if (this.mode === 'persistent') {
-      const persisted = await readPersistedKey();
-      if (persisted) {
-        this.sessionKey = persisted;
-        yield { buffer: persisted, name: this.getKeyName() };
-        return;
-      }
-    }
-    if (this.sessionKey) {
-      yield { buffer: this.sessionKey, name: this.getKeyName() };
-    }
+    const key = await this.serialize(async () =>
+      this.mode === 'persistent' ? readPersistedKey() : this.sessionKey,
+    );
+    if (key) yield { buffer: key, name: this.getKeyName() };
   }
 
-  async getStatus(): Promise<AdbKeyStatus> {
-    const persisted = await readPersistedKey();
-    const activeBuffer =
-      this.mode === 'persistent' ? (persisted ?? this.sessionKey) : this.sessionKey;
+  getStatus(): Promise<AdbKeyStatus> {
+    return this.serialize(() => this.status());
+  }
+
+  private async status(): Promise<AdbKeyStatus> {
+    const persisted = await readPersistedKey().catch((error) => {
+      if (this.mode === 'persistent') throw error;
+      return null;
+    });
+    const activeBuffer = this.mode === 'persistent' ? persisted : this.sessionKey;
     const fingerprint = activeBuffer ? await computeFingerprint(activeBuffer) : null;
     return {
       mode: this.mode,
@@ -233,7 +250,11 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
    * Clears both the in-memory session key and any IndexedDB persisted key.
    * Note: This only clears browser-held credentials; Android device authorizations remain until revoked on the phone.
    */
-  async clearLocalKeys(): Promise<void> {
+  clearLocalKeys(): Promise<void> {
+    return this.serialize(() => this.clear());
+  }
+
+  private async clear(): Promise<void> {
     if (this.sessionKey) {
       this.sessionKey.fill(0);
       this.sessionKey = null;
