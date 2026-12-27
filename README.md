@@ -64,7 +64,7 @@ pnpm test:device
 
 ## 部署到 Cloudflare Pages
 
-建议使用独立静态项目和独立来源，保持预览受限。无需 Pages Functions 或 Workers。部署前关闭脚本注入和分析功能，检查 [发布清单与实测范围](./docs/release-audit.md)。
+建议使用独立静态项目和独立来源，保持预览受限。无需 Pages Functions 或 Workers。部署前关闭脚本注入和分析功能，并核对 [安全模型](./SECURITY.md) 与 [设备兼容性](./docs/device-compatibility.md)。
 
 - **构建命令**：`pnpm build`
 - **输出目录**：`dist`

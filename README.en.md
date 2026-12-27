@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) · **English**
 
-Lyxii ADB is a browser-based Android USB device manager by [sulytwelve · Lyxii](https://lyxii.dev/). It uses TypeScript, Tango ADB and Material 3 Expressive. The planned production origin is `https://adb.lyxii.dev/`. See the [pre-release checks and limitations](./docs/release-audit.md).
+Lyxii ADB is a browser-based Android USB device manager by [sulytwelve · Lyxii](https://lyxii.dev/). It uses TypeScript, Tango ADB and Material 3 Expressive. Production origin: `https://adb.lyxii.dev/`. See [SECURITY.md](./SECURITY.md) and [docs/device-compatibility.md](./docs/device-compatibility.md).
 
 Check the origin before approving USB debugging. The static host serves the page, scripts and fonts. Device communication stays between the browser and phone. The app has no backend, account, analytics, remote runtime scripts or local ADB bridge. The host still handles normal web requests. External links open other sites.
 

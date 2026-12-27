@@ -38,4 +38,4 @@ Single-file Blob fallback is capped at 128 MiB. Multi-file saves need a director
 - **USB Debugging**: Enable *Developer Options → USB Debugging*.
 - **Separate RSA Key**: Your browser generates its own 2048-bit RSA keypair and never reads `~/.android/adbkey`. You must unlock your phone and approve the browser's RSA key prompt on first connection (and again in new tabs if using the default session-only key mode).
 - **OEM restrictions** vary with firmware, region, enterprise policy and profile. The package manager may deny a query or a change. Treat a refusal as a limit. Avoid weakening platform security to force a change.
-- **Test scope** covered Android 12 (API 31) read-only shell queries and interactive Chrome WebUSB sessions. The [release audit](./release-audit.md) lists the remaining tests.
+- **Test scope** covered Android 12 (API 31) read-only shell queries and interactive Chrome WebUSB sessions; write, install, and multi-device tests require explicit device authorization.
