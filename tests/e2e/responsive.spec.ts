@@ -18,9 +18,12 @@ test.describe('Responsive mobile & narrow viewport verification (360–600px)', 
       await page.evaluate(() => document.fonts.ready);
 
       // Force zh-CN + Dark mode to directly compare against mobile dark inspection
-      const langToggle = page.getByTestId('lang-toggle');
+      const options = page.getByTestId('options-trigger');
+      const langToggle = page.getByTestId('compact-lang-toggle');
       if ((await page.locator('html').getAttribute('lang')) !== 'zh-CN') {
+        await options.click();
         await langToggle.click();
+        await page.keyboard.press('Escape');
       }
       await page.evaluate(() => {
         document.documentElement.dataset.theme = 'dark';
@@ -56,7 +59,11 @@ test.describe('Responsive mobile & narrow viewport verification (360–600px)', 
       // 4. Connect mock device -> check Connected Overview & Mobile Device Strip
       await page.getByTestId('connect-mock-btn').click();
       await expect(page.getByTestId('overview-page')).toBeVisible();
+      await expect(page.getByTestId('mobile-device-strip')).toBeHidden();
+      await options.click();
       await expect(page.getByTestId('mobile-device-strip')).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(options).toBeFocused();
 
       const docOverflowOverview = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth,

@@ -3,6 +3,9 @@ import type { TranslationSchema } from './zh-CN';
 export const en: TranslationSchema = {
   app: {
     name: 'Lyxii ADB',
+    privacy: 'Device data travels directly between this browser and your phone. No device information is collected and no third-party scripts are loaded. External links open other sites.',
+    keyNotice: 'By default your key stays in this tab’s memory. Opting in saves the unencrypted private key in IndexedDB for this site. Clearing it does not revoke phone authorizations or end an active connection.',
+    notices: 'Licenses and acknowledgments',
     tagline: 'Local browser-based USB Android device manager',
     privacyBadge: 'Local WebUSB only · No backend · No telemetry',
   },
@@ -17,6 +20,8 @@ export const en: TranslationSchema = {
     transfers: 'Transfers',
   },
   topbar: {
+    options: 'Device and preferences',
+    about: 'About Lyxii ADB',
     disconnected: 'No device',
     connecting: 'Connecting…',
     authorizing: 'Approve on phone…',
@@ -59,7 +64,7 @@ export const en: TranslationSchema = {
     subtitleDisconnected:
       'Lyxii ADB talks directly to your Android device in the browser over WebUSB. After connecting, it performs read-only queries only and never modifies your device automatically.',
     connectBtn: 'Select & connect USB device',
-    connectMockBtn: __LYXII_ENABLE_MOCK__ ? 'Connect test mock device (Test mode only)' : '',
+    connectMockBtn: __LYXII_ENABLE_MOCK__ ? 'Connect mock device' : '',
     selectingTitle: 'Waiting for USB device selection',
     selectingDesc: 'Choose an Android device with USB Debugging enabled in the browser picker.',
     connectingTitle: 'Opening ADB session',
@@ -80,8 +85,8 @@ export const en: TranslationSchema = {
       'The device did not approve the RSA debugging request. Unlock your phone, reconnect, and tap Allow on the prompt.',
     disconnectedNotice: 'USB device disconnected. Active operations were halted.',
     keySectionTitle: 'ADB RSA Authentication Key',
-    keyModeSession: 'Session only (default)',
-    keyModePersistent: 'Persist in this browser',
+    keyModeSession: 'This tab',
+    keyModePersistent: 'Save in browser',
     keyModeSessionDesc:
       'The private key stays strictly in memory and is discarded when you close the tab. Recommended for shared or temporary machines.',
     keyModePersistentDesc:
@@ -100,13 +105,13 @@ export const en: TranslationSchema = {
     troubleshootWindows:
       'Windows: If your device does not appear or access is denied, ensure the Google USB Driver or OEM WinUSB driver is installed and no local adb.exe server is running.',
     troubleshootLinux:
-      'Linux: Configure udev rules for your device vendor ID (SUBSYSTEM=="usb", ATTR{idVendor}=="...", MODE="0666", GROUP="plugdev") and replug the cable.',
+      'Linux: Configure udev rules for your device vendor ID (SUBSYSTEM=="usb", ATTR{idVendor}=="...", MODE="0660", GROUP="plugdev") and replug the cable.',
     troubleshootLocalAdb:
       'Interface contention: WebUSB and desktop adb server cannot claim the USB interface simultaneously. Run adb kill-server before connecting in the browser.',
   },
   overview: {
     heading: 'Device overview',
-    readOnlyHint: 'Read-only inspection · No automatic modifications performed',
+    readOnlyHint: 'Read-only overview',
     deviceIdentity: 'Device identity',
     systemInfo: 'System & architecture',
     hardwareResources: 'Memory, storage & battery',
@@ -165,7 +170,7 @@ export const en: TranslationSchema = {
     cancelClipboard: 'Clear clipboard',
     viewList: 'List view',
     viewGrid: 'Grid view',
-    searchPlaceholder: 'Filter files in current folder…',
+    searchPlaceholder: 'Filter files…',
     colName: 'Name',
     colSize: 'Size',
     colModified: 'Modified',
@@ -226,8 +231,8 @@ export const en: TranslationSchema = {
     disclaimer:
       'Detection is strictly exact-package-name matching against an audited local ruleset. No keyword heuristics, AI risk scoring, or automated bulk deletion is performed. Rules reference TelemetryCleaner (MIT License) and published empirical analyses.',
     catalogVersion: 'Ruleset version',
-    tabMatched: 'Matched for this device',
-    tabAll: 'Full audited catalog',
+    tabMatched: 'For this device',
+    tabAll: 'All rules',
     stateInstalled: 'Installed',
     stateDisabled: 'Disabled',
     stateUninstalled: 'Uninstalled for user',
@@ -239,7 +244,7 @@ export const en: TranslationSchema = {
     verificationProtected: 'ROM protected',
     verificationDisableOnly: 'Disable verified',
     verificationUnverified: 'Unverified',
-    protectedOemBannerTitle: 'OEM system protection notice (OPPO / OnePlus / realme / vivo / iQOO)',
+    protectedOemBannerTitle: 'Some changes may be blocked by the ROM',
     protectedOemBannerBody:
       'Certain preinstalled packages (such as ColorOS com.oplus.olc and vivo OriginOS com.vivo.devicereg) are protected by the ROM against standard ADB shell (UID 2000) uninstall or disable commands. Lyxii ADB does not implement Shizuku Binder proxies, Dhizuku proxies, Device Owner setup, or OEM protection bypasses. You may start Shizuku on the Shizuku page, and manage protected packages independently using Shizuku, Dhizuku, or TelemetryCleaner.',
     recoveryDistinction:
@@ -288,7 +293,7 @@ export const en: TranslationSchema = {
     methodScriptTitle: 'Legacy starter script (start.sh)',
     methodScriptDesc: 'Runs the script extracted to /storage/emulated/0/Android/data/.../start.sh on older Shizuku versions.',
     methodUnavailable: 'Not available on this device',
-    startBtn: 'Start Shizuku service',
+    startBtn: 'Start Shizuku',
     startingBtn: 'Starting…',
     outputTitle: 'Actual command output',
     exitCode: 'Exit code',
@@ -301,12 +306,12 @@ export const en: TranslationSchema = {
   },
   apps: {
     heading: 'App manager',
-    tabUser: 'User apps',
-    tabSystem: 'System apps',
+    tabUser: 'User',
+    tabSystem: 'System',
     tabDisabled: 'Disabled',
-    tabUninstalled: 'Uninstalled preinstalled',
+    tabUninstalled: 'Removed',
     searchPlaceholder: 'Filter by package name…',
-    installApkBtn: 'Install APK / Split APK',
+    installApkBtn: 'Install APKs',
     userUnknown: 'Cannot identify the active Android user. Unlock the device and refresh the overview.',
     installModalTitle: 'Install APK (Single or Split APK)',
     installModalDesc:
@@ -317,7 +322,7 @@ export const en: TranslationSchema = {
     installingStage: 'Installing ({done}/{total})…',
     installSuccess: 'APK installed successfully',
     inspectBtn: 'Details',
-    extractBtn: 'Extract APK',
+    extractBtn: 'Extract',
     extractingToast: 'Streaming APK extraction…',
     extractSuccess: 'APK extracted',
     uninstallBtn: 'Uninstall',

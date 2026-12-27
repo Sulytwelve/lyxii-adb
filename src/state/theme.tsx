@@ -3,6 +3,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -57,7 +58,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const resolved: 'light' | 'dark' = preference === 'system' ? systemTheme : preference;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = resolved;
     try {
       localStorage.setItem(STORAGE_KEY, preference);

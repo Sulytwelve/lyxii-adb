@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { AppSection } from './adb/types';
 import { ConnectionGate } from './components/ConnectionGate';
 import { NavigationRail } from './components/NavigationRail';
@@ -31,10 +31,17 @@ function WorkspaceShell() {
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
   const [railExpanded, setRailExpanded] = useState(false);
 
+  useEffect(() => {
+    const query = matchMedia('(max-width: 760px)');
+    const collapse = () => { if (query.matches) setRailExpanded(false); };
+    query.addEventListener('change', collapse);
+    return () => query.removeEventListener('change', collapse);
+  }, []);
+
   const isConnected = phase === 'connected' && client !== null;
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-connected={isConnected}>
       <NavigationRail
         activeSection={activeSection}
         onSelectSection={setActiveSection}

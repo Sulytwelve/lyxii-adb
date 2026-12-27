@@ -72,6 +72,8 @@ export function NavigationRail({
               key={item.id}
               type="button"
               className={`nav-rail__item ${active ? 'nav-rail__item--active' : ''}`}
+              aria-label={labelFor(item.id)}
+              title={labelFor(item.id)}
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
             >

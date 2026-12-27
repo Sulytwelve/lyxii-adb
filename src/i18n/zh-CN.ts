@@ -1,6 +1,9 @@
 export const zhCN = {
   app: {
     name: 'Lyxii ADB',
+    privacy: '设备数据在此浏览器与手机之间直接传输。本站不收集设备信息，不加载第三方脚本。打开外部链接会前往对应网站。',
+    keyNotice: '默认密钥仅在当前标签页内存中使用。选择持久保存后，私钥会以未加密的形式存入本站的 IndexedDB。清除密钥不会撤销手机端授权，也不会结束已经连接的会话。',
+    notices: '许可与第三方声明',
     tagline: '纯浏览器端本地 USB Android 设备管理工具',
     privacyBadge: '仅本地 WebUSB 通信 · 零后端 · 零遥测',
   },
@@ -15,6 +18,8 @@ export const zhCN = {
     transfers: '传输中心',
   },
   topbar: {
+    options: '设备与偏好设置',
+    about: '关于 Lyxii ADB',
     disconnected: '未连接设备',
     connecting: '正在连接…',
     authorizing: '请在手机上确认授权…',
@@ -78,8 +83,8 @@ export const zhCN = {
       '手机未在预期时间内完成授权或拒绝了调试请求。请解锁手机并重新连接，勾选允许 USB 调试。',
     disconnectedNotice: 'USB 设备已断开连接，所有进行中的操作已停止。',
     keySectionTitle: 'ADB RSA 认证密钥管理',
-    keyModeSession: '仅当前会话（默认）',
-    keyModePersistent: '持久化保存在本浏览器',
+    keyModeSession: '仅此标签页',
+    keyModePersistent: '保存到浏览器',
     keyModeSessionDesc:
       '私钥仅保存在当前页面内存中，关闭标签页后立即销毁，更适合公共或临时设备。',
     keyModePersistentDesc:
@@ -98,13 +103,13 @@ export const zhCN = {
     troubleshootWindows:
       'Windows：若浏览器列表中看不到设备或提示访问被拒绝，请确认已安装 Google USB Driver 或厂商官方 WinUSB 驱动，且未运行本地 adb.exe 服务。',
     troubleshootLinux:
-      'Linux：需要配置针对 Android 厂商 VID 的 udev 规则（SUBSYSTEM=="usb", ATTR{idVendor}=="...", MODE="0666", GROUP="plugdev"）并重新插拔数据线。',
+      'Linux：需要配置针对 Android 厂商 VID 的 udev 规则（SUBSYSTEM=="usb", ATTR{idVendor}=="...", MODE="0660", GROUP="plugdev"）并重新插拔数据线。',
     troubleshootLocalAdb:
       '接口冲突：浏览器 WebUSB 与电脑端本地 ADB Server 互斥。若之前在命令行运行过 adb devices，请先执行 adb kill-server 释放 USB 接口。',
   },
   overview: {
     heading: '设备概览',
-    readOnlyHint: '只读查询模式 · 未对设备执行任何写入操作',
+    readOnlyHint: '概览仅执行只读查询',
     deviceIdentity: '设备信息',
     systemInfo: '系统与架构',
     hardwareResources: '内存、存储与电池',
@@ -163,7 +168,7 @@ export const zhCN = {
     cancelClipboard: '取消剪贴板',
     viewList: '列表视图',
     viewGrid: '网格视图',
-    searchPlaceholder: '筛选当前目录文件名…',
+    searchPlaceholder: '筛选文件…',
     colName: '名称',
     colSize: '大小',
     colModified: '修改时间',
@@ -224,8 +229,8 @@ export const zhCN = {
     disclaimer:
       '本功能仅依据公开、可审计的精确包名规则库进行比对检测，不使用启发式猜测、关键词匹配或 AI 风险评分，也不执行自动批量删除。规则数据参考 TelemetryCleaner（MIT License）与公开实测报告。',
     catalogVersion: '规则库版本',
-    tabMatched: '当前设备匹配规则',
-    tabAll: '全部已收录规则',
+    tabMatched: '本机规则',
+    tabAll: '全部规则',
     stateInstalled: '已安装',
     stateDisabled: '已停用',
     stateUninstalled: '当前用户已卸载',
@@ -237,7 +242,7 @@ export const zhCN = {
     verificationProtected: '受 ROM 保护',
     verificationDisableOnly: '已实测可停用',
     verificationUnverified: '尚未实测',
-    protectedOemBannerTitle: '检测到厂商系统保护机制说明（OPPO / 一加 / realme / vivo / iQOO）',
+    protectedOemBannerTitle: '部分组件受系统保护，操作可能被拒绝',
     protectedOemBannerBody:
       '部分预置组件（如 ColorOS 的 com.oplus.olc、vivo OriginOS 的 com.vivo.devicereg）受 ROM 保护，常规 ADB（UID 2000）的卸载或停用请求通常会被系统拦截。Lyxii ADB 不实现 Shizuku Binder 代理、Dhizuku 权限代理、Device Owner 配置或系统保护绕过；你可以通过本站的「Shizuku 启动」页面启动服务，后续受保护组件的处理请自行使用 Shizuku、Dhizuku 和 TelemetryCleaner 等独立工具完成。',
     recoveryDistinction:

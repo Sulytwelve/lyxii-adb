@@ -295,7 +295,7 @@ export function AppManagerPage() {
             icon="install_mobile"
             onClick={() => {
               setInstallFiles([]);
-      setAllowDowngrade(false);
+              setAllowDowngrade(false);
               setInstallProgress(null);
               setInstallOpen(true);
             }}
@@ -407,7 +407,7 @@ export function AppManagerPage() {
         <div className="m3-group-list">
           {filteredEntries.map((entry) => (
             <div key={entry.packageName} className="m3-group-item m3-group-item--interactive">
-              <div className="list-entry" style={{ alignItems: 'center' }}>
+              <div className="list-entry">
                 <div className="list-entry__main">
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                     <span

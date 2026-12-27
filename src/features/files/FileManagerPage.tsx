@@ -213,7 +213,15 @@ export function FileManagerPage() {
     return crumbs;
   }, [currentPath]);
 
+  useEffect(() => {
+    setSearchQuery('');
+    document.querySelector('.fm-content')?.scrollTo(0, 0);
+    const crumbs = document.querySelector('.fm-breadcrumbs');
+    if (crumbs) crumbs.scrollLeft = crumbs.scrollWidth;
+  }, [currentPath]);
+
   const toggleSort = (field: SortField) => {
+    lastClickedIndexRef.current = null;
     if (sortField === field) {
       setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'));
     } else {
@@ -247,6 +255,11 @@ export function FileManagerPage() {
       return;
     }
 
+    if (event.detail === 1 && matchMedia('(pointer: coarse)').matches &&
+        !selectedPaths.size && (entry.type === 'directory' || (entry.type === 'file' && isImageFileName(entry.name)))) {
+      void openEntry(entry);
+      return;
+    }
     setSelectedPaths(new Set([entry.path]));
     lastClickedIndexRef.current = index;
   };
@@ -511,7 +524,7 @@ export function FileManagerPage() {
     [overview?.brand, overview?.model].filter(Boolean).join(' ') || client.transportInfo.serial;
   const outsideSharedStorage = !isWithinSharedStorage(currentPath);
   const allSelected =
-    filteredSortedEntries.length > 0 && selectedPaths.size === filteredSortedEntries.length;
+    filteredSortedEntries.length > 0 && selectedEntries.length === filteredSortedEntries.length;
 
   return (
     <div
@@ -579,13 +592,14 @@ export function FileManagerPage() {
             variant="surface"
             size="sm"
             icon="create_new_folder"
+            aria-label={t.files.newFolder} title={t.files.newFolder}
             onClick={() => {
               setNewFolderName('');
               setNewFolderOpen(true);
             }}
             data-testid="fm-new-folder-btn"
           >
-            {t.files.newFolder}
+            <span>{t.files.newFolder}</span>
           </Button>
         </div>
 
@@ -597,7 +611,7 @@ export function FileManagerPage() {
               className="search-field__input"
               placeholder={t.files.searchPlaceholder}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setSelectedPaths(new Set()); lastClickedIndexRef.current = null; }}
               aria-label={t.files.searchPlaceholder}
             />
             {searchQuery ? (
@@ -662,6 +676,8 @@ export function FileManagerPage() {
               value={pathDraft}
               autoFocus
               onChange={(e) => setPathDraft(e.target.value)}
+              aria-label={t.files.editPathHint}
+              onKeyDown={event => { if (event.key === 'Escape') setEditingPath(false); }}
               onBlur={() => setEditingPath(false)}
             />
           </form>
@@ -796,7 +812,7 @@ export function FileManagerPage() {
           <table className="fm-table">
             <thead>
               <tr>
-                <th style={{ width: '40px' }}>
+                <th style={{ width: '52px' }}>
                   <input
                     type="checkbox"
                     checked={allSelected}
@@ -849,7 +865,7 @@ export function FileManagerPage() {
                     ) : null}
                   </button>
                 </th>
-                <th className="fm-col-actions" style={{ width: '140px', textAlign: 'right' }}>{t.files.colActions}</th>
+                <th className="fm-col-actions" style={{ width: '180px', textAlign: 'right' }}>{t.files.colActions}</th>
               </tr>
             </thead>
             <tbody>
@@ -861,6 +877,12 @@ export function FileManagerPage() {
                     key={entry.path}
                     className={`fm-row ${selected ? 'fm-row--selected' : ''}`}
                     onClick={(e) => handleRowSelect(idx, entry, e)}
+                    tabIndex={0}
+                    onKeyDown={event => {
+                      if (event.target !== event.currentTarget) return;
+                      if (event.key === 'Enter') void openEntry(entry);
+                      if (event.key === ' ') { event.preventDefault(); toggleCheckbox(entry, idx); }
+                    }}
                     onDoubleClick={() => void openEntry(entry)}
                   >
                     <td onClick={(e) => e.stopPropagation()}>
@@ -950,11 +972,15 @@ export function FileManagerPage() {
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => {
+                    if (e.target !== e.currentTarget) return;
+                    if (e.key === ' ') { e.preventDefault(); toggleCheckbox(entry, idx); }
                     if (e.key === 'Enter') {
                       void openEntry(entry);
                     }
                   }}
                 >
+                  <input type="checkbox" className="fm-grid-check" aria-label={entry.name}
+                    checked={selected} onClick={event => event.stopPropagation()} onChange={() => toggleCheckbox(entry, idx)} />
                   <span
                     className={`fm-icon-badge ${iconBadgeVariant(entry)}`}
                     style={{ width: '52px', height: '52px', borderRadius: 'var(--md-sys-shape-corner-large)' }}
@@ -1001,12 +1027,14 @@ export function FileManagerPage() {
               style={{ color: 'inherit' }}
             />
             <strong className="md-label-large m3-floating-toolbar__count">
-              {fmt(t.files.selectedCount, { count: selectedEntries.length })}
+              <span>{fmt(t.files.selectedCount, { count: selectedEntries.length })}</span>
+              <span className="selection-count-short">{selectedEntries.length}</span>
             </strong>
             <Button
               variant="filled"
               size="sm"
               icon="download"
+              aria-label={t.files.download}
               onClick={() => void handleDownloadTargets(selectedEntries)}
             >
               <span className="m3-floating-toolbar__btn-text">{t.files.download}</span>
@@ -1015,14 +1043,14 @@ export function FileManagerPage() {
               icon="content_copy"
               label={t.files.copy}
               size={19}
-              onClick={() => setClipboard({ mode: 'copy', entries: selectedEntries })}
+              onClick={() => { setClipboard({ mode: 'copy', entries: selectedEntries }); setSelectedPaths(new Set()); }}
               style={{ color: 'inherit' }}
             />
             <IconButton
               icon="drive_file_move"
               label={t.files.move}
               size={19}
-              onClick={() => setClipboard({ mode: 'move', entries: selectedEntries })}
+              onClick={() => { setClipboard({ mode: 'move', entries: selectedEntries }); setSelectedPaths(new Set()); }}
               style={{ color: 'inherit' }}
             />
             {selectedEntries.length === 1 && selectedEntries[0] ? (

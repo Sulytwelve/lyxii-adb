@@ -1,4 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { SnackbarHost } from './SnackbarHost';
 import { Icon } from './Icon';
 
 interface DialogProps {
@@ -20,46 +22,36 @@ export function Dialog({
   children,
   footer,
 }: DialogProps) {
-  useEffect(() => {
-    if (!open || !onClose) {
-      return;
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, onClose]);
+  const ref = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    if (!open || !dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [open]);
 
-  if (!open) {
-    return null;
-  }
-
-  return (
-    <div
-      className="md-dialog-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && onClose) {
-          onClose();
-        }
+  if (!open) return null;
+  return createPortal(
+    <dialog
+      ref={ref}
+      className={`md-dialog ${wide ? 'md-dialog--wide' : ''}`}
+      aria-label={title}
+      onCancel={event => { event.preventDefault(); onClose?.(); }}
+      onClick={event => {
+        if (event.target !== event.currentTarget) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) onClose?.();
       }}
     >
-      <div
-        className={`md-dialog ${wide ? 'md-dialog--wide' : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-      >
-        <div className="md-dialog__header">
-          {icon ? <Icon name={icon} size={24} /> : null}
-          <h2 className="md-title-large">{title}</h2>
-        </div>
-        <div className="md-dialog__body">{children}</div>
-        {footer ? <div className="md-dialog__footer">{footer}</div> : null}
+      <div className="md-dialog__header">
+        {icon ? <Icon name={icon} size={24} /> : null}
+        <h2 className="md-title-large">{title}</h2>
       </div>
-    </div>
+      <div className="md-dialog__body">{children}</div>
+      {footer && <div className="md-dialog__footer">{footer}</div>}
+      <SnackbarHost />
+    </dialog>,
+    document.body,
   );
 }

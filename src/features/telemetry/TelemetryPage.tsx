@@ -244,18 +244,9 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
 
       {/* Targeted OEM Protection Callout — restrained tonal surface, no visual overload */}
       {scanResult?.hasProtectedOemNotice ? (
-        <section
-          className="m3-tile m3-tile--surface-high"
-          style={{ padding: '18px 22px', display: 'flex', flexDirection: 'column', gap: '10px' }}
-          data-testid="oem-protection-notice"
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <span className="chip chip--pill chip--tertiary">
-              <Icon name="shield" size={15} filled />
-              {t.telemetry.verificationProtected}
-            </span>
-            <strong className="md-title-medium">{t.telemetry.protectedOemBannerTitle}</strong>
-          </div>
+        <details className="protection-note" data-testid="oem-protection-notice">
+          <summary><Icon name="shield" size={18} filled />{t.telemetry.protectedOemBannerTitle}
+            <Icon name="expand_more" size={20} /></summary>
           <p className="md-body-small" style={{ margin: 0, color: 'var(--md-sys-color-on-surface)' }}>
             {t.telemetry.protectedOemBannerBody}
           </p>
@@ -282,7 +273,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
               Dhizuku
             </a>
           </div>
-        </section>
+        </details>
       ) : null}
 
       {/* Controls Row: Connected Button Group + User Selector + Refresh */}

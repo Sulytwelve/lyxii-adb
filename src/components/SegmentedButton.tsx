@@ -41,6 +41,8 @@ export function SegmentedButton<T extends string>({
             key={opt.value}
             type="button"
             disabled={disabled}
+            aria-label={opt.label}
+            title={opt.label}
             aria-pressed={active}
             className={`md-connected-group__item ${active ? 'md-connected-group__item--active' : ''}`}
             onClick={() => onChange(opt.value)}

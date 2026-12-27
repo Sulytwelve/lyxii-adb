@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useI18n } from '../i18n';
 import { useTransfers } from '../state/transfer-context';
 import { formatBytes, formatEta, formatSpeed } from '../utils/format';
@@ -11,6 +12,23 @@ export function TransferDrawer() {
   const { tasks, drawerOpen, setDrawerOpen, cancelTransfer, retryTransfer, clearFinished } =
     useTransfers();
 
+  const drawer = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const previous = document.activeElement;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector(':modal, :popover-open')) {
+        setDrawerOpen(false);
+      }
+    };
+    drawer.current?.focus({ preventScroll: true });
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      if (previous instanceof HTMLElement && document.activeElement === document.body) previous.focus({ preventScroll: true });
+    };
+  }, [drawerOpen, setDrawerOpen]);
+
   if (!drawerOpen) {
     return null;
   }
@@ -21,7 +39,7 @@ export function TransferDrawer() {
   );
 
   return (
-    <aside className="transfer-drawer" aria-label={t.transfers.title} data-testid="transfer-drawer">
+    <aside ref={drawer} tabIndex={-1} className="transfer-drawer" aria-label={t.transfers.title} data-testid="transfer-drawer">
       <div className="transfer-drawer__header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Icon name="swap_vert" size={22} />
