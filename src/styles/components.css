@@ -272,6 +272,23 @@
   display: none;
 }
 
+.nav-rail__more { display: none; }
+@media (min-width: 761px) {
+  .nav-rail__items { overflow-y: auto; min-height: 0; scrollbar-width: thin; }
+  .nav-rail__item { flex-shrink: 0; }
+  .nav-overflow:popover-open { display: none; }
+}
+@media (max-width: 760px) {
+  .nav-rail__item[data-overflow] { display: none; }
+  .nav-rail__more { display: flex; }
+  .options-sheet.nav-overflow {
+    inset: auto 12px calc(76px + env(safe-area-inset-bottom)) auto;
+    max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+    transform-origin: bottom right;
+  }
+  .nav-overflow [aria-current] { background: var(--md-sys-color-secondary-container); }
+}
+
 /* Compact controls live in the browser's dismissible popover layer. */
 .top-app-bar__short,
 .options-sheet__device,
@@ -2107,7 +2124,7 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 /* One continuous work surface. Keep the outer shape off the scrolling element. */
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="light"] { color-scheme: light; }
-.ms-icon { width: 1em; height: 1em; flex: none; overflow: hidden; }
+.ms-icon { overflow: hidden; }
 .md-icon-btn { flex: none; }
 .md-input, .search-field, .search-field__input, .md-select-pill, .fm-pathbar form,
 .md-connected-group, .bento-grid > *, .md-dialog__body > *, .list-entry > * { min-width: 0; }
@@ -2119,8 +2136,15 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 .md-dialog__footer { max-height: 36dvh; overflow-y: auto; }
 .md-dialog__footer .md-btn { white-space: normal; line-height: 1.2; }
 .md-dialog--wide .md-dialog__body { align-items: stretch; }
-.md-dialog--wide .md-dialog__body:has(img) > div { flex: 1 1 auto; min-height: 0; padding: 0 !important; background: transparent !important; }
-.md-dialog--wide img { max-height: calc(100dvh - 210px) !important; min-width: 0; }
+.fm-preview { display: grid; place-items: center; min-height: 0; flex: 1 1 auto; }
+.fm-preview img {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+  max-height: min(610px, calc(100dvh - 210px));
+  object-fit: contain;
+  border-radius: 12px;
+}
 .mono, .list-entry, .notice-banner, .spec-item, .transfer-drawer, .md-snackbar, .md-body-small { overflow-wrap: anywhere; }
 .md-snackbar { min-width: 0; max-width: min(560px, calc(100vw - 24px)); }
 .snackbar-host { width: max-content; max-width: calc(100vw - 24px); }
@@ -2336,7 +2360,7 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   .fm-content { min-height: 136px; }
   .md-dialog__header { padding-block: 10px 4px; }
   .md-dialog__footer { padding-block: 6px; }
-  .md-dialog--wide img { max-height: calc(100dvh - 140px) !important; }
+  .fm-preview img { max-height: max(64px, calc(100dvh - 144px)); }
   .transfer-drawer { max-height: calc(100dvh - 78px); bottom: 60px; }
 }
 

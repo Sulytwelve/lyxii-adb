@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import type { AppSection } from '../adb/types';
 import { useI18n } from '../i18n';
 import { useTransfers } from '../state/transfer-context';
@@ -28,20 +29,9 @@ export function NavigationRail({
   const { t, fmt } = useI18n();
   const { activeCount, drawerOpen, toggleDrawer } = useTransfers();
 
-  const labelFor = (id: AppSection): string => {
-    switch (id) {
-      case 'overview':
-        return t.nav.overview;
-      case 'files':
-        return t.nav.files;
-      case 'telemetry':
-        return t.nav.telemetry;
-      case 'shizuku':
-        return t.nav.shizuku;
-      case 'apps':
-        return t.nav.apps;
-    }
-  };
+  const overflow = useRef<HTMLDivElement>(null);
+  const extra = NAV_ITEMS.length > 5 ? NAV_ITEMS.slice(4) : [];
+  const inExtra = extra.some(item => item.id === activeSection);
 
   return (
     <nav
@@ -65,25 +55,48 @@ export function NavigationRail({
       </div>
 
       <div className="nav-rail__items">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.map((item, index) => {
           const active = activeSection === item.id;
           return (
             <button
               key={item.id}
+              data-overflow={extra.length > 0 && index >= 4 || undefined}
               type="button"
               className={`nav-rail__item ${active ? 'nav-rail__item--active' : ''}`}
-              aria-label={labelFor(item.id)}
-              title={labelFor(item.id)}
+              aria-label={t.nav[item.id]}
+              title={t.nav[item.id]}
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
             >
               <span className="nav-rail__item-pill">
                 <Icon name={item.icon} size={22} filled={active} />
               </span>
-              <span className="nav-rail__label">{labelFor(item.id)}</span>
+              <span className="nav-rail__label">{t.nav[item.id]}</span>
             </button>
           );
         })}
+        {extra.length > 0 && <>
+          <button
+            type="button"
+            className={`nav-rail__item nav-rail__more ${inExtra ? 'nav-rail__item--active' : ''}`}
+            popoverTarget="nav-more"
+            aria-label={t.nav.more}
+          >
+            <span className="nav-rail__item-pill"><Icon name="more_horiz" filled={inExtra} /></span>
+            <span className="nav-rail__label">{t.nav.more}</span>
+          </button>
+          <div id="nav-more" className="options-sheet nav-overflow" popover="auto" ref={overflow}
+            role="group" aria-label={t.nav.more}>
+            {extra.map(item => (
+              <button key={item.id} type="button"
+                aria-current={item.id === activeSection ? 'page' : undefined}
+                onClick={() => { overflow.current?.hidePopover(); onSelectSection(item.id); }}>
+                <Icon name={item.icon} filled={item.id === activeSection} />
+                {t.nav[item.id]}
+              </button>
+            ))}
+          </div>
+        </>}
       </div>
 
       <div className="nav-rail__footer">

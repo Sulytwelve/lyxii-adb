@@ -8,6 +8,7 @@ export const zhCN = {
     privacyBadge: '仅本地 WebUSB 通信 · 零后端 · 零遥测',
   },
   nav: {
+    more: '更多',
     overview: '设备概览',
     files: '文件管理',
     telemetry: '遥测组件',

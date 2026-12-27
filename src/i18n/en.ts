@@ -10,6 +10,7 @@ export const en: TranslationSchema = {
     privacyBadge: 'Local WebUSB only · No backend · No telemetry',
   },
   nav: {
+    more: 'More',
     overview: 'Overview',
     files: 'Files',
     telemetry: 'Telemetry',

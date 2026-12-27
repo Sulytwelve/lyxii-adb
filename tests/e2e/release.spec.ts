@@ -90,3 +90,66 @@ test('compact options work in both languages at tablet and landscape sizes', asy
     await expect(dialog).toBeHidden();
   }
 });
+
+test('failed device queries allow retry and a lost connection dismisses stale controls', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('connect-mock-btn').click();
+  await page.getByTestId('overview-drop-zone').waitFor();
+  await page.evaluate(async () => {
+    const path = '/src/adb/mock-client.ts';
+    const { MockDeviceClient } = await import(path);
+    const original = MockDeviceClient.prototype.exec;
+    MockDeviceClient.prototype.exec = function (args: string[]) {
+      if (args[0] === 'pm' && args[1] === 'list') {
+        Object.assign(window, { restoreQuery: () => { MockDeviceClient.prototype.exec = original; } });
+        Object.assign(window, { simulateDisconnect: () => this.disconnect() });
+        return Promise.reject(new Error('test query refused'));
+      }
+      return original.call(this, args);
+    };
+  });
+  await page.getByRole('button', { name: 'Apps', exact: true }).click();
+  await expect(page.locator('main [role=alert]')).toContainText('Could not verify');
+  await page.evaluate(() => (window as Window & { restoreQuery?: () => void }).restoreQuery!());
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('org.mozilla.firefox')).toBeVisible();
+  await page.getByTestId('options-trigger').click();
+  await page.evaluate(() => (window as Window & { simulateDisconnect?: () => void }).simulateDisconnect!());
+  await expect(page.getByTestId('connection-gate')).toBeVisible();
+  await expect(page.locator('#workspace-options')).toBeHidden();
+  await expect(page.locator('.nav-rail')).toHaveCount(0);
+});
+
+test('touch navigation opens directories and a large portrait preview with one tap', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 390, height: 844 }, locale: 'en-US' });
+  await page.goto('/');
+  await page.getByTestId('connect-mock-btn').tap();
+  await page.getByTestId('overview-drop-zone').waitFor();
+  await page.getByRole('button', { name: 'Files', exact: true }).tap();
+  await page.getByText('DCIM', { exact: true }).tap();
+  await expect(page.getByText('sample-photo.png', { exact: true })).toBeVisible();
+  const encoded = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1920;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#00786f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL().split(',')[1]!;
+  });
+  await page.getByTestId('file-manager-page').locator('input[type=file]').first().setInputFiles({
+    name: 'portrait.png', mimeType: 'image/png', buffer: Buffer.from(encoded, 'base64'),
+  });
+  const row = page.getByText('portrait.png', { exact: true });
+  await expect(row).toBeVisible();
+  if (await page.getByTestId('transfer-drawer').isVisible()) await page.keyboard.press('Escape');
+  await row.tap();
+  const image = page.getByRole('dialog').locator('img');
+  await expect(image).toHaveJSProperty('naturalWidth', 1080);
+  await expect(image).toBeInViewport({ ratio: 0.99 });
+  expect((await image.boundingBox())!.height).toBeGreaterThan(430);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(image).toBeInViewport({ ratio: 0.99 });
+  await expect(page.getByRole('dialog').getByRole('button', { name: 'Close' })).toBeInViewport();
+  await page.close();
+});

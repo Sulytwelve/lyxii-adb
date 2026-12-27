@@ -1276,20 +1276,11 @@ export function FileManagerPage() {
             <span>{previewError}</span>
           </div>
         ) : previewUrl ? (
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'center',
-              background: 'var(--md-sys-color-surface-container-lowest)',
-              borderRadius: 'var(--md-sys-shape-corner-large-increased)',
-              padding: '14px',
-            }}
-          >
+          <div className="fm-preview">
             <img
               src={previewUrl}
               onError={() => setPreviewError(t.common.unavailable)}
               alt={previewEntry?.name ?? ''}
-              style={{ maxWidth: '100%', maxHeight: '60vh', objectFit: 'contain', borderRadius: '12px' }}
             />
           </div>
         ) : null}

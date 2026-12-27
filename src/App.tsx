@@ -33,7 +33,10 @@ function WorkspaceShell() {
 
   useEffect(() => {
     const query = matchMedia('(max-width: 760px)');
-    const collapse = () => { if (query.matches) setRailExpanded(false); };
+    const collapse = () => {
+      if (query.matches) setRailExpanded(false);
+      else document.querySelector<HTMLElement>('#nav-more:popover-open')?.hidePopover();
+    };
     query.addEventListener('change', collapse);
     return () => query.removeEventListener('change', collapse);
   }, []);
