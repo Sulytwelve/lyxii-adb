@@ -127,6 +127,22 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(1);
 
+    // Tab strip must be horizontally scrollable so right-most tabs (Converter) are reachable on narrow/portrait screens
+    const tabScroll = page.locator('.details-tabs-scroll');
+    const metrics = await tabScroll.evaluate((el) => ({
+      scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
+    }));
+    expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+    await expect(page.getByTestId('details-tabs-scroll-right')).toBeVisible();
+    await tabScroll.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+    });
+    const scrolledLeft = await tabScroll.evaluate((el) => el.scrollLeft);
+    expect(scrolledLeft).toBeGreaterThan(50);
+    await page.getByTestId('details-tab-converter').click();
+    await expect(page.getByTestId('id-converter-card')).toBeVisible();
+
     // Return to Overview via mobile back button
     await page.getByTestId('details-mobile-back-btn').click();
     await expect(page.getByTestId('overview-page')).toBeVisible();
