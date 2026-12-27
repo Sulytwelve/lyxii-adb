@@ -85,6 +85,10 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     }
     // Restore collapsed rail, Light theme, zh-CN for remaining checks
     await page.getByRole('button', { name: 'Collapse navigation rail' }).click();
+    await page.waitForFunction(() => {
+      const rail = document.querySelector('.nav-rail');
+      return rail !== null && rail.getBoundingClientRect().width <= 96;
+    });
     await langToggle.click();
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
     await page.evaluate(() => {

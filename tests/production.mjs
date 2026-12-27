@@ -21,7 +21,9 @@ for (const credit of ['BSD 2-Clause', 'Apache License', 'SIL OPEN FONT LICENSE',
 
 await withBuild(async (browser, url) => {
   for (const [width, height, locale, colorScheme, deviceScaleFactor] of [
-    [1440, 900, 'zh-CN', 'light', 1], [390, 844, 'en-US', 'dark', 2],
+    [1440, 900, 'zh-CN', 'light', 1],
+    [1152, 640, 'en-US', 'light', 1],
+    [390, 844, 'en-US', 'dark', 2],
   ]) {
     const page = await browser.newPage({ viewport: { width, height }, locale, colorScheme, deviceScaleFactor });
     const errors = [];

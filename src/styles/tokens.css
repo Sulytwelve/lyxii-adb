@@ -2,8 +2,8 @@
 
 :root {
   /* Self-hosted variable typefaces (zero external CDN) */
-  --md-ref-typeface-brand: 'Roboto Flex Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', system-ui, sans-serif;
-  --md-ref-typeface-plain: 'Roboto Flex Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --md-ref-typeface-brand: 'Roboto Flex Variable', 'Roboto Flex Fallback', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --md-ref-typeface-plain: 'Roboto Flex Variable', 'Roboto Flex Fallback', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', system-ui, sans-serif;
   --md-ref-typeface-mono: 'JetBrains Mono Variable', ui-monospace, 'Cascadia Mono', 'SFMono-Regular', Consolas, monospace;
 
   /* Material 3 Expressive 10-step shape scale */
