@@ -9,6 +9,8 @@ export default defineConfig(({ mode, command }) => ({
   build: {
     target: 'es2023',
     sourcemap: false,
+    // Keep small font subsets on the same origin under font-src 'self'.
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks(id) {

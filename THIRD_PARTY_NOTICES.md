@@ -2,13 +2,14 @@
 
 Lyxii ADB builds on open-source libraries, locally bundled typefaces, and publicly documented empirical research. All runtime dependencies are locked in `pnpm-lock.yaml` and bundled locally without third-party runtime CDNs.
 
+The distributed `notices.txt` includes the original license texts and package versions for direct and transitive production dependencies. Material Symbols Rounded was modified by subsetting its glyphs and ligatures for Lyxii ADB. Run `uv run scripts/subset-icons.py` after adding icon names, then `pnpm notices` after any dependency change.
+
 ## Runtime Libraries
 
 | Package | Version | License | Upstream Repository |
 | --- | --- | --- | --- |
 | `@yume-chan/adb` | 2.6.4 | MIT | https://github.com/yume-chan/ya-webadb |
 | `@yume-chan/adb-daemon-webusb` | 2.3.2 | MIT | https://github.com/yume-chan/ya-webadb |
-| `@yume-chan/adb-credential-web` | 2.1.0 | MIT | https://github.com/yume-chan/ya-webadb |
 | `@yume-chan/stream-extra` | 2.6.1 | MIT | https://github.com/yume-chan/ya-webadb |
 | `react` / `react-dom` | 19.3.1 | MIT | https://github.com/facebook/react |
 
@@ -24,7 +25,7 @@ Lyxii ADB builds on open-source libraries, locally bundled typefaces, and public
 
 ### TelemetryCleaner (MIT License)
 
-- **Repository**: https://github.com/Eynnzerr/TelemetryCleaner
+- **Repository**: https://github.com/Eynnzerr/TelemetryCleaner/tree/a6bd3c93a00310d7b6a5ee492f3ef18620b156bf
 - **Copyright**: Copyright (c) 2026 Eynnzerr
 - **License**: MIT License
 - **Usage**: Lyxii ADB's exact-package telemetry catalog (`src/rules/telemetry-rules.ts`) references the documented OEM/carrier package inventory, community device verification notes, and ROM protection analyses published in `Eynnzerr/TelemetryCleaner`.

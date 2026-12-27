@@ -8,19 +8,21 @@
   "scripts": {
     "dev": "vite",
     "dev:mock": "vite --mode mock",
-    "build": "tsc --noEmit && vite build",
+    "notices": "pnpm list --prod --depth Infinity --json | node scripts/notices.mjs",
+    "build": "tsc --noEmit && pnpm notices --check && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:production": "pnpm build && node tests/production.mjs",
+    "test:device": "pnpm build && node tests/device/read-only.mjs"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "6.0.1",
     "@fontsource-variable/material-symbols-rounded": "6.0.0",
     "@fontsource-variable/roboto-flex": "6.0.1",
     "@yume-chan/adb": "2.6.4",
-    "@yume-chan/adb-credential-web": "2.1.0",
     "@yume-chan/adb-daemon-webusb": "2.3.2",
     "@yume-chan/stream-extra": "2.6.1",
     "react": "19.3.1",

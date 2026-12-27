@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://adb.lyxii.dev/sitemap.xml
