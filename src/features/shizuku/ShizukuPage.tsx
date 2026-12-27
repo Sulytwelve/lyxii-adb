@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
   inspectShizuku,
@@ -12,6 +12,7 @@ import type {
 } from '../../adb/types';
 import { Button, IconButton } from '../../components/Button';
 import { CommandPreview } from '../../components/CommandPreview';
+import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { ShapeEmblem } from '../../components/M3Shapes';
 import { ExpressiveLoader } from '../../components/Progress';
@@ -21,7 +22,7 @@ import { useSnackbar } from '../../state/snackbar-context';
 
 export function ShizukuPage() {
   const { t } = useI18n();
-  const { client } = useAdb();
+  const { client, overview } = useAdb();
   const { showSnackbar } = useSnackbar();
 
   const [inspection, setInspection] = useState<ShizukuInspection | null>(null);
@@ -30,11 +31,15 @@ export function ShizukuPage() {
   const [starting, setStarting] = useState(false);
   const [startResult, setStartResult] = useState<ShizukuStartResult | null>(null);
 
+  const sequence = useRef(0);
+  const [confirmScript, setConfirmScript] = useState(false);
   const runInspect = useCallback(async () => {
     if (!client) return;
+    const seq = ++sequence.current;
     setLoading(true);
     try {
       const result = await inspectShizuku(client);
+      if (seq !== sequence.current) return;
       setInspection(result);
       setSelectedMethod((prev) => {
         if (prev && result.candidates.some((c) => c.kind === prev && c.available)) {
@@ -43,9 +48,11 @@ export function ShizukuPage() {
         return result.recommendedMethod;
       });
     } catch (err) {
+      if (seq !== sequence.current) return;
+      setInspection(null);
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
-      setLoading(false);
+      if (seq === sequence.current) setLoading(false);
     }
   }, [client, showSnackbar]);
 
@@ -54,6 +61,7 @@ export function ShizukuPage() {
     if (!sessionId) return;
     setStartResult(null);
     void runInspect();
+    return () => { sequence.current++; };
   }, [sessionId, runInspect]);
 
   if (!client) {
@@ -65,6 +73,8 @@ export function ShizukuPage() {
 
   const handleStart = async () => {
     if (!activeCandidate) return;
+    setConfirmScript(false);
+    setStartResult(null);
     setStarting(true);
     try {
       const res = await startShizukuService(client, activeCandidate);
@@ -94,7 +104,18 @@ export function ShizukuPage() {
 
   return (
     <div className="page-container" data-testid="shizuku-page">
-      {loading && !inspection ? (
+      <Dialog open={confirmScript} title={t.shizuku.methodScriptTitle} onClose={() => setConfirmScript(false)}
+        footer={<>
+          <Button variant="text" onClick={() => setConfirmScript(false)}>{t.common.cancel}</Button>
+          <Button variant="danger" onClick={() => void handleStart()}>{t.common.confirm}</Button>
+        </>}>
+        <p>{t.shizuku.scriptWarning}</p>
+        <p>{overview?.model ?? client.transportInfo.usbProductName} · User 0</p>
+        {activeCandidate && <CommandPreview command={activeCandidate.commandPreview} />}
+      </Dialog>
+      {!inspection && !loading ? (
+        <Button variant="tonal" onClick={() => void runInspect()}>{t.common.refresh}</Button>
+      ) : loading && !inspection ? (
         <div
           className="m3-tile m3-tile--hero"
           style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', padding: '56px' }}
@@ -164,7 +185,7 @@ export function ShizukuPage() {
                   </span>
                 </div>
                 <div className="mono md-body-small" style={{ color: 'inherit', opacity: 0.85 }}>
-                  {inspection.packageName}
+                  {inspection.packageName} · User 0
                   {inspection.versionName
                     ? ` · v${inspection.versionName}${inspection.versionCode ? ` (${inspection.versionCode})` : ''}`
                     : ''}
@@ -195,8 +216,8 @@ export function ShizukuPage() {
                 variant="filled"
                 size="lg"
                 icon="play_arrow"
-                disabled={!activeCandidate || starting}
-                onClick={() => void handleStart()}
+                disabled={!activeCandidate || starting || loading}
+                onClick={() => activeCandidate?.kind === 'start-sh' ? setConfirmScript(true) : void handleStart()}
                 data-testid="shizuku-start-btn"
               >
                 {starting ? t.shizuku.startingBtn : t.shizuku.startBtn}
@@ -231,7 +252,7 @@ export function ShizukuPage() {
                       <input
                         type="radio"
                         name="shizuku-method"
-                        disabled={!cand.available}
+                        disabled={!cand.available || starting || loading}
                         checked={isSelected}
                         onChange={() => setSelectedMethod(cand.kind)}
                         style={{ marginTop: '4px' }}
@@ -267,13 +288,14 @@ export function ShizukuPage() {
                     {startResult.exitCode !== null ? (
                       <span
                         className={`chip chip--pill ${
-                          startResult.exitCode === 0 ? 'chip--success' : 'chip--error'
+                          startResult.verifiedSuccess ? 'chip--success' : 'chip--error'
                         }`}
                       >
                         {t.shizuku.exitCode}: {startResult.exitCode}
                       </span>
                     ) : null}
                   </div>
+                  <span role="status">{startResult.verifiedSuccess ? t.shizuku.startVerified : t.shizuku.startUnconfirmed}</span>
                   <pre className="terminal-output" data-testid="shizuku-output">
                     {[startResult.stdout.trim(), startResult.stderr.trim()]
                       .filter(Boolean)

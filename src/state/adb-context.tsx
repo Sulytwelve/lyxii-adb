@@ -158,7 +158,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
           return;
         }
         setOverview(nextOverview);
-        setSelectedUserId(nextOverview.currentUserId);
+        setSelectedUserId(nextOverview.currentUserId ?? -1);
       } catch (err) {
         if (generationRef.current !== gen) {
           return;
@@ -274,7 +274,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
       const next = await queryDeviceOverview(activeClient);
       if (generationRef.current === gen && seq === overviewSeq.current) {
         setOverview(next);
-        setSelectedUserId((old) => next.users.some((user) => user.id === old) ? old : next.currentUserId);
+        setSelectedUserId((old) => next.users.some((user) => user.id === old) ? old : next.currentUserId ?? -1);
       }
     } catch (err) {
       if (generationRef.current === gen && seq === overviewSeq.current) {

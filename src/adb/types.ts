@@ -109,7 +109,7 @@ export interface DeviceOverview {
   memory: MemoryStats | null;
   storage: StorageStats | null;
   battery: BatteryStats | null;
-  currentUserId: number;
+  currentUserId: number | null;
   users: AndroidUser[];
   queriedAt: number;
 }
@@ -207,6 +207,7 @@ export interface ShizukuInspection {
 }
 
 export interface ShizukuStartResult {
+  verifiedSuccess: boolean;
   method: ShizukuMethodKind;
   commandPreview: string;
   stdout: string;

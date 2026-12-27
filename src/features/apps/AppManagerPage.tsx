@@ -64,16 +64,23 @@ export function AppManagerPage() {
   const apkInputRef = useRef<HTMLInputElement | null>(null);
   const installAbortRef = useRef<AbortController | null>(null);
 
+  const sequence = useRef(0);
+  const detailSeq = useRef(0);
+  useEffect(() => () => { installAbortRef.current?.abort(); detailSeq.current++; }, []);
   const loadInventory = useCallback(async () => {
     if (!client) return;
+    const seq = ++sequence.current;
     setLoading(true);
     try {
       const next = await listPackageInventory(client, selectedUserId);
+      if (seq !== sequence.current) return;
       setInventory(next);
     } catch (err) {
+      if (seq !== sequence.current) return;
+      setInventory(null);
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
-      setLoading(false);
+      if (seq === sequence.current) setLoading(false);
     }
   }, [client, selectedUserId, showSnackbar]);
 
@@ -81,6 +88,7 @@ export function AppManagerPage() {
   useEffect(() => {
     if (!sessionId) return;
     void loadInventory();
+    return () => { sequence.current++; };
   }, [sessionId, selectedUserId, loadInventory]);
 
   const filteredEntries = useMemo(() => {
@@ -108,15 +116,16 @@ export function AppManagerPage() {
   }
 
   const handleInspect = async (pkgName: string) => {
+    const seq = ++detailSeq.current;
     setDetailLoading(true);
     setDetailData(null);
     try {
       const meta = await inspectSinglePackage(client, pkgName, selectedUserId);
-      setDetailData(meta);
+      if (seq === detailSeq.current) setDetailData(meta);
     } catch (err) {
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
-      setDetailLoading(false);
+      if (seq === detailSeq.current) setDetailLoading(false);
     }
   };
 
@@ -200,7 +209,7 @@ export function AppManagerPage() {
   };
 
   const confirmAction = async () => {
-    if (!pendingAction) return;
+    if (!pendingAction || executing) return;
     setExecuting(true);
     try {
       const result = await executeVerifiedPackageAction(
@@ -211,16 +220,17 @@ export function AppManagerPage() {
       );
       setPendingAction(null);
       setLastResult(result);
-      await loadInventory();
     } catch (err) {
+      setPendingAction(null);
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
+      await loadInventory();
       setExecuting(false);
     }
   };
 
   const startApkInstall = async () => {
-    if (installFiles.length === 0) return;
+    if (installing || installFiles.length === 0) return;
     const controller = new AbortController();
     installAbortRef.current = controller;
     setInstalling(true);
@@ -236,6 +246,7 @@ export function AppManagerPage() {
       showSnackbar(t.apps.installSuccess);
       setInstallOpen(false);
       setInstallFiles([]);
+      setAllowDowngrade(false);
       setInstallProgress(null);
       await loadInventory();
     } catch (err) {
@@ -283,6 +294,7 @@ export function AppManagerPage() {
             icon="install_mobile"
             onClick={() => {
               setInstallFiles([]);
+      setAllowDowngrade(false);
               setInstallProgress(null);
               setInstallOpen(true);
             }}
@@ -457,7 +469,7 @@ export function AppManagerPage() {
                       {t.apps.enableBtn}
                     </Button>
                   ) : null}
-                  {entry.state === 'uninstalled_for_user' ? (
+                  {entry.state === 'uninstalled_for_user' ? entry.isSystem && (
                     <Button
                       variant="filled"
                       size="sm"
@@ -489,6 +501,7 @@ export function AppManagerPage() {
         title={t.apps.detailsTitle}
         icon="android"
         onClose={() => {
+          detailSeq.current++;
           setDetailLoading(false);
           setDetailData(null);
         }}
@@ -496,6 +509,7 @@ export function AppManagerPage() {
           <Button
             variant="filled"
             onClick={() => {
+              detailSeq.current++;
               setDetailLoading(false);
               setDetailData(null);
             }}
@@ -643,6 +657,7 @@ export function AppManagerPage() {
           <>
             <Button
               variant="text"
+              disabled={installing && installProgress?.stage === 'committing'}
               onClick={() => {
                 if (installing) {
                   installAbortRef.current?.abort();
@@ -692,6 +707,10 @@ export function AppManagerPage() {
           </Button>
         </div>
 
+        <div className="spec-list">
+          <strong>{t.common.targetDevice} · {deviceSummary}</strong>
+          <span>{t.common.targetUser} · User {selectedUserId}</span>
+        </div>
         {installFiles.length > 0 ? (
           <div className="cmd-preview">
             <pre className="cmd-preview__code">
@@ -714,7 +733,7 @@ export function AppManagerPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <span className="md-body-small tabular">
               {fmt(t.apps.installingStage, {
-                done: installProgress.fileIndex + 1,
+                done: Math.min(installProgress.totalFiles, installProgress.fileIndex + 1),
                 total: installProgress.totalFiles,
               })}{' '}
               {installProgress.currentFileName} ({formatBytes(installProgress.transferredBytes)} /{' '}

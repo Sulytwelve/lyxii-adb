@@ -4,7 +4,8 @@ import {
   parsePackagePaths,
   parseShizukuProcessOutput,
 } from '../parsers';
-import { buildShellCommand } from '../shell-escape';
+import { AdbAppError } from '../errors';
+import { buildShellCommand, parentDevicePath } from '../shell-escape';
 import type {
   DeviceClient,
   ShizukuInspection,
@@ -26,12 +27,12 @@ export const SHIZUKU_OFFICIAL_LINKS = {
 
 async function checkRemoteExecutable(client: DeviceClient, path: string): Promise<boolean> {
   const res = await client.exec(['sh', '-c', `test -x ${buildShellCommand([path])} && echo YES`]);
-  return res.stdout.includes('YES');
+  return !res.exitCode && res.stdout.trim() === 'YES';
 }
 
 async function checkRemoteFileExists(client: DeviceClient, path: string): Promise<boolean> {
   const res = await client.exec(['sh', '-c', `test -f ${buildShellCommand([path])} && echo YES`]);
-  return res.stdout.includes('YES');
+  return !res.exitCode && res.stdout.trim() === 'YES';
 }
 
 async function queryShizukuProcess(
@@ -39,11 +40,11 @@ async function queryShizukuProcess(
 ): Promise<{ running: boolean | null; pid: string | null }> {
   try {
     const psRes = await client.exec(['ps', '-A']);
-    if (psRes.stdout.trim().length > 0) {
+    if (!psRes.exitCode && /(?:\bPID\b|^\S+\s+\d+\s)/m.test(psRes.stdout)) {
       return parseShizukuProcessOutput(psRes.stdout);
     }
     const fallback = await client.exec(['ps']);
-    if (fallback.stdout.trim().length > 0) {
+    if (!fallback.exitCode && /(?:\bPID\b|^\S+\s+\d+\s)/m.test(fallback.stdout)) {
       return parseShizukuProcessOutput(fallback.stdout);
     }
     return { running: null, pid: null };
@@ -58,15 +59,18 @@ async function queryShizukuProcess(
  */
 export async function inspectShizuku(client: DeviceClient): Promise<ShizukuInspection> {
   const [pathRes, dumpRes, procState] = await Promise.all([
-    client.exec(['pm', 'path', SHIZUKU_PACKAGE_NAME]),
+    client.exec(['pm', 'path', '--user', '0', SHIZUKU_PACKAGE_NAME]),
     client.exec(['dumpsys', 'package', SHIZUKU_PACKAGE_NAME]),
     queryShizukuProcess(client),
   ]);
 
   const apkPaths = parsePackagePaths(pathRes.stdout);
-  const apkPath = apkPaths[0] ?? null;
+  if (pathRes.stderr.trim() || (pathRes.exitCode && pathRes.stdout.trim())) {
+    throw new AdbAppError('COMMAND_FAILED', 'Shizuku package query failed.');
+  }
+  const apkPath = apkPaths.find(path => path.endsWith('/base.apk')) ?? apkPaths[0] ?? null;
   const dump = parseDumpsysPackage(dumpRes.stdout);
-  const installed = apkPath !== null || dump.versionName !== null;
+  const installed = apkPath !== null && !pathRes.exitCode;
 
   if (!installed) {
     return {
@@ -86,16 +90,13 @@ export async function inspectShizuku(client: DeviceClient): Promise<ShizukuInspe
 
   // Locate native libshizuku.so (Shizuku v13.5+ Starter.kt path)
   let verifiedNativeBinary: string | null = null;
+  // Derive executable paths from the installed APK, never from arbitrary
+  // dumpsys text or user-writable directories.
   const candidateDirs: string[] = [];
-  if (dump.nativeLibraryDir) {
-    candidateDirs.push(dump.nativeLibraryDir);
-    for (const abiDir of abiToLibDir(dump.primaryCpuAbi)) {
-      candidateDirs.push(`${dump.nativeLibraryDir}/${abiDir}`);
-    }
-  }
-  if (dump.codePath) {
-    for (const abiDir of abiToLibDir(dump.primaryCpuAbi)) {
-      candidateDirs.push(`${dump.codePath}/lib/${abiDir}`);
+  const packageDir = parentDevicePath(apkPath);
+  if (/^\/data\/app\/(?:~~[\w+=-]+\/)?moe\.shizuku\.privileged\.api-[\w+=-]+$/.test(packageDir)) {
+    for (const abi of abiToLibDir(dump.primaryCpuAbi)) {
+      candidateDirs.push(`${packageDir}/lib/${abi}`);
     }
   }
 
@@ -174,13 +175,21 @@ export async function startShizukuService(
   client: DeviceClient,
   candidate: ShizukuStartCandidate,
 ): Promise<ShizukuStartResult> {
-  const execRes = await client.exec(candidate.command);
+  const current = await inspectShizuku(client);
+  const verified = current.candidates.find(c => c.available && c.kind === candidate.kind);
+  if (!candidate.available || !verified || verified.commandPreview !== candidate.commandPreview ||
+      buildShellCommand(candidate.command) !== buildShellCommand(verified.command)) {
+    throw new AdbAppError('COMMAND_FAILED', 'Shizuku starter changed. Refresh before starting.');
+  }
+  const execRes = await client.exec(verified.command);
 
   // Allow brief settle window for shizuku_server daemon to spawn before probing `ps`
   await new Promise((resolve) => setTimeout(resolve, 600));
   const procAfter = await queryShizukuProcess(client);
 
   return {
+    verifiedSuccess: execRes.exitCode === 0 && procAfter.running === true &&
+      (current.serviceRunning === false || (procAfter.pid !== null && current.servicePid !== procAfter.pid)),
     method: candidate.kind,
     commandPreview: candidate.commandPreview,
     stdout: execRes.stdout,

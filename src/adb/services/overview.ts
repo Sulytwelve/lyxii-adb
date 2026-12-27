@@ -21,7 +21,7 @@ async function safeShellStdout(
 ): Promise<string | null> {
   try {
     const res = await client.exec(argv);
-    return res.stdout;
+    return res.exitCode ? null : res.stdout;
   } catch {
     return null;
   }
@@ -78,14 +78,13 @@ export async function queryDeviceOverview(client: DeviceClient): Promise<DeviceO
       ? [primaryAbi]
       : [];
 
-  const parsedCurrentUser = currentUserRaw ? Number.parseInt(currentUserRaw.trim(), 10) : NaN;
-  const currentUserId = Number.isFinite(parsedCurrentUser) && parsedCurrentUser >= 0 ? parsedCurrentUser : 0;
-
   const parsedUsers = usersRaw ? parseUsersList(usersRaw) : [];
-  const users =
-    parsedUsers.length > 0
-      ? parsedUsers
-      : [{ id: currentUserId, name: `User ${currentUserId}`, running: true }];
+  const current = currentUserRaw?.trim() ?? '';
+  const currentUserId = /^\d{1,5}$/.test(current) ? Number(current) : null;
+  const users = [...parsedUsers];
+  if (currentUserId !== null && !users.some(user => user.id === currentUserId)) {
+    users.push({ id: currentUserId, name: `User ${currentUserId}`, running: true });
+  }
 
   return {
     manufacturer,

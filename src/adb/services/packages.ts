@@ -9,6 +9,7 @@ import {
   assertValidPackageName,
   assertValidUserId,
   buildShellCommand,
+  isValidPackageName,
 } from '../shell-escape';
 import type {
   DeviceClient,
@@ -16,6 +17,22 @@ import type {
   PackageMetadata,
   ShellResult,
 } from '../types';
+
+// A refused query is not an empty package list. Some ROMs print errors on
+// stdout and even return zero; never infer removal from those responses.
+function checkedList(result: ShellResult): Set<string> {
+  if ((result.exitCode !== null && result.exitCode !== 0) || result.stderr.trim() ||
+      result.stdout.split(/\r?\n/).some(line => line.trim() && !/^package:[\w.]+$/.test(line.trim()))) {
+    throw new AdbAppError('COMMAND_FAILED', 'Cannot verify package state for this Android user.');
+  }
+  return parsePackageList(result.stdout);
+}
+
+function checkInventory(known: Set<string>, installed: Set<string>, disabled: Set<string>) {
+  if ([...installed].some(pkg => !known.has(pkg)) || [...disabled].some(pkg => !installed.has(pkg))) {
+    throw new AdbAppError('COMMAND_FAILED', 'Package state changed during the query. Refresh and retry.');
+  }
+}
 
 export interface PackageInventoryEntry {
   packageName: string;
@@ -46,16 +63,21 @@ export async function listPackageInventory(
     client.exec(['pm', 'list', 'packages', '-d', '--user', uidStr]),
   ]);
 
-  const allKnown = parsePackageList(allKnownRes.stdout);
-  const installed = parsePackageList(installedRes.stdout);
-  const systemSet = parsePackageList(systemAllRes.stdout);
-  const disabledSet = parsePackageList(disabledRes.stdout);
+  const allKnown = checkedList(allKnownRes);
+  const installed = checkedList(installedRes);
+  const systemSet = checkedList(systemAllRes);
+  const disabledSet = checkedList(disabledRes);
 
+  checkInventory(allKnown, installed, disabledSet);
+  if (!installed.size || !systemSet.size || [...systemSet].some(pkg => !allKnown.has(pkg))) {
+    throw new AdbAppError('COMMAND_FAILED', 'Incomplete package inventory. Check Android user access.');
+  }
   const entries: PackageInventoryEntry[] = [];
   const byName = new Map<string, PackageInventoryEntry>();
 
   const sortedNames = Array.from(allKnown).sort((a, b) => a.localeCompare(b));
   for (const pkg of sortedNames) {
+    if (!isValidPackageName(pkg)) continue;
     const isSystem = systemSet.has(pkg);
     let state: PackageInstallState;
     if (disabledSet.has(pkg)) {
@@ -83,21 +105,20 @@ export async function inspectSinglePackage(
   const uidStr = String(uid);
 
   const [pathRes, dumpRes, installedRes, disabledRes, allRes] = await Promise.all([
-    client.exec(['pm', 'path', '--user', uidStr, pkg]).catch(() =>
-      client.exec(['pm', 'path', pkg]),
-    ),
+    client.exec(['pm', 'path', '--user', uidStr, pkg]),
     client.exec(['dumpsys', 'package', pkg]),
     client.exec(['pm', 'list', 'packages', '--user', uidStr, pkg]),
     client.exec(['pm', 'list', 'packages', '-d', '--user', uidStr, pkg]),
     client.exec(['pm', 'list', 'packages', '-u', '--user', uidStr, pkg]),
   ]);
 
-  const apkPaths = parsePackagePaths(pathRes.stdout);
+  const apkPaths = pathRes.exitCode ? [] : parsePackagePaths(pathRes.stdout);
   const dump = parseDumpsysPackage(dumpRes.stdout);
 
-  const installedSet = parsePackageList(installedRes.stdout);
-  const disabledSet = parsePackageList(disabledRes.stdout);
-  const allSet = parsePackageList(allRes.stdout);
+  const installedSet = checkedList(installedRes);
+  const disabledSet = checkedList(disabledRes);
+  const allSet = checkedList(allRes);
+  checkInventory(allSet, installedSet, disabledSet);
 
   let state: PackageInstallState = 'not_installed';
   if (disabledSet.has(pkg)) {
@@ -114,7 +135,7 @@ export async function inspectSinglePackage(
     state,
     versionName: dump.versionName,
     versionCode: dump.versionCode,
-    apkPaths,
+    apkPaths: installedSet.has(pkg) ? apkPaths : [],
     codePath: dump.codePath,
     nativeLibraryDir: dump.nativeLibraryDir,
     primaryCpuAbi: dump.primaryCpuAbi,
@@ -179,15 +200,13 @@ async function queryExactPackageStateForUser(
     client.exec(['pm', 'list', 'packages', '-u', '--user', uidStr, pkg]),
   ]);
 
-  if (parsePackageList(disabledRes.stdout).has(pkg)) {
-    return 'disabled';
-  }
-  if (parsePackageList(installedRes.stdout).has(pkg)) {
-    return 'installed';
-  }
-  if (parsePackageList(allRes.stdout).has(pkg)) {
-    return 'uninstalled_for_user';
-  }
+  const known = checkedList(allRes);
+  const installed = checkedList(installedRes);
+  const disabled = checkedList(disabledRes);
+  checkInventory(known, installed, disabled);
+  if (disabled.has(pkg)) return 'disabled';
+  if (installed.has(pkg)) return 'installed';
+  if (known.has(pkg)) return 'uninstalled_for_user';
   return 'not_installed';
 }
 
@@ -201,8 +220,9 @@ function isExpectedStateAfterAction(
     case 'disable_user':
       return stateAfter === 'disabled';
     case 'enable_user':
-    case 'restore_existing':
       return stateAfter === 'installed';
+    case 'restore_existing':
+      return stateAfter === 'installed' || stateAfter === 'disabled';
   }
 }
 
@@ -218,9 +238,19 @@ export async function executeVerifiedPackageAction(
 ): Promise<VerifiedPackageActionResult> {
   const argv = buildPackageActionArgv(action, packageName, userId);
   const stateBefore = await queryExactPackageStateForUser(client, packageName, userId);
+  const allowed = action === 'restore_existing' ? stateBefore === 'uninstalled_for_user'
+    : action === 'enable_user' ? stateBefore === 'disabled'
+    : action === 'disable_user' ? stateBefore === 'installed'
+    : stateBefore === 'installed' || stateBefore === 'disabled';
+  if (!allowed) {
+    throw new AdbAppError('COMMAND_FAILED', 'Package state changed. Refresh before confirming again.');
+  }
   const shellResult = await client.exec(argv);
   const stateAfter = await queryExactPackageStateForUser(client, packageName, userId);
-  const verifiedSuccess = isExpectedStateAfterAction(action, stateAfter);
+  const verifiedSuccess = (shellResult.exitCode === 0 || shellResult.exitCode === null)
+    && !shellResult.stderr.trim() && !/failure|error|exception|denied/i.test(shellResult.stdout)
+    && (action !== 'uninstall_user' || /^Success\s*$/m.test(shellResult.stdout))
+    && isExpectedStateAfterAction(action, stateAfter);
 
   return {
     action,
@@ -261,7 +291,7 @@ export async function installApkFiles(
   }
 
   for (const file of files) {
-    if (!file.name.toLowerCase().endsWith('.apk')) {
+    if (!file.size || !file.name.toLowerCase().endsWith('.apk')) {
       throw new AdbAppError(
         'INVALID_ARGUMENT',
         `Unsupported file "${file.name}". Only .apk files (single or split APKs) can be streamed to pm install-create.`,
@@ -286,10 +316,12 @@ export async function installApkFiles(
     createArgv.push('-d');
   }
 
-  const createRes = await client.exec(createArgv, { signal: options.signal });
-  const sessionMatch = `${createRes.stdout}\n${createRes.stderr}`.match(/\[(\d+)\]/);
-  const sessionId = sessionMatch?.[1];
-  if (!sessionId) {
+  options.signal?.throwIfAborted();
+  // Finish creating the session even if cancelled during this short call,
+  // otherwise there is no session id with which to abandon it.
+  const createRes = await client.exec(createArgv);
+  const sessionId = createRes.stdout.trim().match(/^Success: created install session \[(\d+)\]$/)?.[1];
+  if (createRes.exitCode || !sessionId) {
     throw new AdbAppError(
       'COMMAND_FAILED',
       createRes.stderr.trim() || createRes.stdout.trim() || 'Failed to create install session.',
@@ -344,7 +376,7 @@ export async function installApkFiles(
       const writeCombined = `${writeRes.stdout}\n${writeRes.stderr}`.trim();
       if (
         (writeRes.exitCode !== null && writeRes.exitCode !== 0) ||
-        /Failure|Error/i.test(writeCombined)
+        !/^Success(?:: streamed \d+ bytes)?$/i.test(writeCombined)
       ) {
         throw new AdbAppError(
           'COMMAND_FAILED',
@@ -353,6 +385,7 @@ export async function installApkFiles(
       }
     }
 
+    options.signal?.throwIfAborted();
     options.onProgress?.({
       stage: 'committing',
       fileIndex: files.length,
@@ -362,13 +395,13 @@ export async function installApkFiles(
       totalBytes,
     });
 
-    const commitRes = await client.exec(['pm', 'install-commit', sessionId], {
-      signal: options.signal,
-    });
+    // Commit is irreversible. Once dispatched, wait for its actual response.
+    options.signal?.throwIfAborted();
+    const commitRes = await client.exec(['pm', 'install-commit', sessionId]);
     const commitCombined = `${commitRes.stdout}\n${commitRes.stderr}`.trim();
     if (
       (commitRes.exitCode !== null && commitRes.exitCode !== 0) ||
-      !/Success/i.test(commitCombined)
+      !/^Success$/i.test(commitCombined)
     ) {
       throw new AdbAppError(
         'COMMAND_FAILED',

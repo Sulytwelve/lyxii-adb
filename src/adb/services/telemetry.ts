@@ -71,7 +71,7 @@ export function doesRuleMatchVendor(
   }
   return rule.vendorBrands.some((brand) => {
     const b = brand.toLowerCase();
-    return tokens.some((t) => t === b || t.includes(b));
+    return tokens.includes(b);
   });
 }
 

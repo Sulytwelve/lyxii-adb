@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
   executeVerifiedPackageAction,
@@ -44,16 +44,21 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   const [executing, setExecuting] = useState(false);
   const [lastResult, setLastResult] = useState<VerifiedPackageActionResult | null>(null);
 
+  const sequence = useRef(0);
   const runScan = useCallback(async () => {
     if (!client) return;
+    const seq = ++sequence.current;
     setLoading(true);
     try {
       const result = await scanTelemetryComponents(client, overview, selectedUserId);
+      if (seq !== sequence.current) return;
       setScanResult(result);
     } catch (err) {
+      if (seq !== sequence.current) return;
+      setScanResult(null);
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
-      setLoading(false);
+      if (seq === sequence.current) setLoading(false);
     }
   }, [client, overview, selectedUserId, showSnackbar]);
 
@@ -61,6 +66,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   useEffect(() => {
     if (!sessionId) return;
     void runScan();
+    return () => { sequence.current++; };
   }, [sessionId, selectedUserId, runScan]);
 
   const stats = useMemo(() => {
@@ -154,7 +160,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   };
 
   const confirmAndRunAction = async () => {
-    if (!pendingAction) return;
+    if (!pendingAction || executing) return;
     setExecuting(true);
     try {
       const result = await executeVerifiedPackageAction(
@@ -165,10 +171,11 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
       );
       setPendingAction(null);
       setLastResult(result);
-      await runScan();
     } catch (err) {
+      setPendingAction(null);
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
+      await runScan();
       setExecuting(false);
     }
   };
@@ -360,7 +367,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
             const canEnable =
               state === 'disabled' && rule.supportedActions.includes('enable_user');
             const canRestore =
-              state === 'uninstalled_for_user' &&
+              record.isSystem === true && state === 'uninstalled_for_user' &&
               rule.supportedActions.includes('restore_existing');
 
             return (
@@ -554,6 +561,8 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
             <p className="md-body-medium" style={{ margin: 0 }}>
               {t.telemetry.confirmSubtitle}
             </p>
+            <p className="md-body-small">{pendingAction.record.rule.possibleImpact[locale]}</p>
+            {pendingAction.action === 'uninstall_user' && <p className="notice-banner notice-banner--error">{t.telemetry.recoveryDistinction}</p>}
             {pendingAction.record.rule.protectedByRom ? (
               <div className="notice-banner notice-banner--warning">
                 <Icon name="warning" size={18} filled />

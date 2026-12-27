@@ -1,8 +1,9 @@
 import type { TelemetryRuleCatalog } from './schema';
 
 const UPSTREAM_REPO = 'https://github.com/Eynnzerr/TelemetryCleaner';
-const UPSTREAM_README = `${UPSTREAM_REPO}/blob/main/README.md`;
-const UPSTREAM_FEEDBACK = `${UPSTREAM_REPO}/blob/main/docs/user-feedback.md`;
+const SNAPSHOT = `${UPSTREAM_REPO}/blob/a6bd3c93a00310d7b6a5ee492f3ef18620b156bf`;
+const UPSTREAM_README = `${SNAPSHOT}/README.md`;
+const UPSTREAM_FEEDBACK = `${SNAPSHOT}/docs/user-feedback.md`;
 const WISEC_PAPER = 'https://www.scss.tcd.ie/Doug.Leith/pubs/wisecfp034-liu.pdf#page=7';
 
 /**
@@ -15,7 +16,7 @@ const WISEC_PAPER = 'https://www.scss.tcd.ie/Doug.Leith/pubs/wisecfp034-liu.pdf#
  */
 export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
   schemaVersion: 1,
-  catalogVersion: '2026.12.1',
+  catalogVersion: '2026.12.2',
   updatedAt: '2026-12-28',
   attribution: {
     projectName: 'TelemetryCleaner',
@@ -45,7 +46,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
         {
           label: { 'zh-CN': 'OPPO 样本静态与权限分析报告', en: 'Static & Permission Analysis Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/oppo-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/oppo-telemetry-components.md`,
         },
       ],
       verifiedScope: {
@@ -133,7 +134,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
         {
           label: { 'zh-CN': 'TelemetryCleaner OPPO 分析报告', en: 'TelemetryCleaner OPPO Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/oppo-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/oppo-telemetry-components.md`,
         },
       ],
       verifiedScope: {
@@ -173,7 +174,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       sources: [
         {
           label: { 'zh-CN': 'ColorOS 对 com.oplus.olc 保护分析', en: 'ColorOS OLC Protection Analysis' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/oplus-olc-protection.md`,
+          url: `${SNAPSHOT}/docs/reports/oplus-olc-protection.md`,
         },
       ],
       verifiedScope: {
@@ -422,7 +423,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       sources: [
         {
           label: { 'zh-CN': 'vivo 组件实测与分析报告', en: 'vivo Component Analysis Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/vivo-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/vivo-telemetry-components.md`,
         },
         {
           label: { 'zh-CN': 'vivo / iQOO 社区机型反馈', en: 'vivo / iQOO Compatibility Notes' },
@@ -467,7 +468,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       sources: [
         {
           label: { 'zh-CN': '华为遥测组件分析报告', en: 'Huawei Telemetry Analysis Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/huawei-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/huawei-telemetry-components.md`,
         },
       ],
       verifiedScope: {
@@ -507,7 +508,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       sources: [
         {
           label: { 'zh-CN': '华为遥测组件分析报告', en: 'Huawei Telemetry Analysis Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/huawei-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/huawei-telemetry-components.md`,
         },
       ],
       verifiedScope: {
@@ -547,7 +548,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       sources: [
         {
           label: { 'zh-CN': '华为遥测组件分析报告', en: 'Huawei Telemetry Analysis Report' },
-          url: `${UPSTREAM_REPO}/blob/main/docs/reports/huawei-telemetry-components.md`,
+          url: `${SNAPSHOT}/docs/reports/huawei-telemetry-components.md`,
         },
       ],
       verifiedScope: {
@@ -767,7 +768,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         'zh-CN': '停用运营商自注册与 DM 上报；未验证全面卸载对特定版本电话进程的影响。',
         en: 'Stops carrier DM and registration reporting; full uninstall impact on phone-UID bindings is less tested than disabling.',
       },
-      supportedActions: ['disable_user', 'enable_user', 'uninstall_user', 'restore_existing'],
+      supportedActions: ['disable_user', 'enable_user', 'restore_existing'],
       recoveryConditions: {
         'zh-CN': '停用状态可直接通过 `pm enable` 恢复且保留应用数据；卸载后可通过 `install-existing` 恢复 APK。',
         en: 'Disabling is cleanly reversible via `pm enable` preserving app data; uninstall restores APK only via `install-existing`.',
@@ -807,7 +808,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         'zh-CN': '未实测，建议操作前做好必要备份或仅停用观察。',
         en: 'Unverified on live hardware; prefer disabling first so state can be easily reverted.',
       },
-      supportedActions: ['disable_user', 'enable_user', 'uninstall_user', 'restore_existing'],
+      supportedActions: ['disable_user', 'enable_user', 'restore_existing'],
       recoveryConditions: {
         'zh-CN': '可通过 `pm enable` 或 `install-existing` 恢复。',
         en: 'Reversible via `pm enable` (if disabled) or `install-existing` (APK only).',

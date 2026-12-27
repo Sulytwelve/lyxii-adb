@@ -6,7 +6,7 @@ import type {
   MemoryStats,
   StorageStats,
 } from './types';
-import { sanitizeUntrustedText } from './shell-escape';
+import { sanitizeUntrustedText, isValidUserId, normalizeDevicePath } from './shell-escape';
 
 export function parseMemInfo(output: string): MemoryStats | null {
   const totalMatch = output.match(/MemTotal:\s+(\d+)\s*kB/i);
@@ -179,7 +179,7 @@ export function parseUsersList(output: string): AndroidUser[] {
   let match: RegExpExecArray | null;
   while ((match = regex.exec(output)) !== null) {
     const id = Number.parseInt(match[1] ?? '', 10);
-    if (!Number.isFinite(id)) {
+    if (!isValidUserId(id) || users.some(user => user.id === id)) {
       continue;
     }
     users.push({
@@ -214,7 +214,8 @@ export function parsePackagePaths(output: string): string[] {
       continue;
     }
     const apkPath = line.slice('package:'.length).trim();
-    if (apkPath.startsWith('/')) {
+    if (apkPath.startsWith('/') && apkPath.endsWith('.apk') &&
+        sanitizeUntrustedText(apkPath) === apkPath && normalizeDevicePath(apkPath) === apkPath) {
       paths.push(apkPath);
     }
   }
@@ -280,7 +281,7 @@ export function parseShizukuProcessOutput(output: string): { running: boolean; p
     .filter((line) => line.length > 0);
 
   for (const line of lines) {
-    if (line.includes('shizuku_server') && !line.includes('grep')) {
+    if (/(?:^|\s)shizuku_server$/.test(line)) {
       const cols = line.split(/\s+/);
       // Typical ps -A columns: USER PID PPID ... NAME
       if (cols.length >= 2 && /^\d+$/.test(cols[1] ?? '')) {
@@ -289,7 +290,7 @@ export function parseShizukuProcessOutput(output: string): { running: boolean; p
       if (/^\d+$/.test(cols[0] ?? '')) {
         return { running: true, pid: cols[0] ?? null };
       }
-      return { running: true, pid: null };
+      continue;
     }
   }
 

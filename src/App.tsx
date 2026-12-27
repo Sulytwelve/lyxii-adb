@@ -10,7 +10,7 @@ import { FileManagerPage } from './features/files/FileManagerPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { ShizukuPage } from './features/shizuku/ShizukuPage';
 import { TelemetryPage } from './features/telemetry/TelemetryPage';
-import { I18nProvider } from './i18n';
+import { I18nProvider, useI18n } from './i18n';
 import { AdbProvider, useAdb } from './state/adb-context';
 import { SnackbarProvider } from './state/snackbar-context';
 import { ThemeProvider } from './state/theme';
@@ -27,6 +27,7 @@ function SessionWorkspace() {
 
 function WorkspaceShell() {
   const { phase, client, selectedUserId, overview } = useAdb();
+  const { t } = useI18n();
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
   const [railExpanded, setRailExpanded] = useState(false);
 
@@ -53,6 +54,11 @@ function WorkspaceShell() {
               <FileManagerPage />
             ) : !overview ? (
               <OverviewPage />
+            ) : selectedUserId < 0 && activeSection !== 'shizuku' ? (
+              <div className="page-container">
+                <p className="notice-banner notice-banner--warning" role="alert">{t.apps.userUnknown}</p>
+                <OverviewPage />
+              </div>
             ) : activeSection === 'telemetry' ? (
               <TelemetryPage key={selectedUserId} onNavigate={setActiveSection} />
             ) : activeSection === 'shizuku' ? (
