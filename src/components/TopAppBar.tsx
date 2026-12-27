@@ -109,18 +109,6 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
                         : t.topbar.disconnected}
                   </span>
                 </div>
-                {phase !== 'unsupported' ? (
-                  <Button
-                    variant="filled"
-                    size="sm"
-                    icon="usb"
-                    disabled={isBusyPhase}
-                    onClick={() => void connectUsbDevice()}
-                    style={{ height: '40px', marginLeft: '6px' }}
-                  >
-                    {t.topbar.connectDevice}
-                  </Button>
-                ) : null}
               </div>
             )}
           </div>

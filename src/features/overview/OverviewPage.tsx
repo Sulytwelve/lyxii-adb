@@ -11,7 +11,7 @@ import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/Icon';
 import { ShapeEmblem } from '../../components/M3Shapes';
 import { CircularGauge, ExpressiveLoader, LinearProgress } from '../../components/Progress';
-import { SegmentedButton } from '../../components/SegmentedButton';
+import { KeyModeControl } from '../../components/KeyModeControl';
 import { useI18n } from '../../i18n';
 import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
@@ -26,7 +26,6 @@ export function OverviewPage() {
     overviewLoading,
     keyStatus,
     refreshOverview,
-    setKeyPersistenceMode,
     clearLocalKeys,
   } = useAdb();
   const { runTransfer } = useTransfers();
@@ -552,30 +551,21 @@ export function OverviewPage() {
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                   <span className="md-title-small">{t.connection.keySectionTitle}</span>
                   <span className="md-body-small mono">
-                    {keyStatus.fingerprint ?? unavailable}
+                    {keyStatus.storageError ? t.connection.storageError : keyStatus.fingerprint ?? unavailable}
                   </span>
                 </div>
                 <Button
                   variant="surface"
                   size="sm"
                   icon="delete_outline"
-                  disabled={!keyStatus.hasActiveKey && !keyStatus.hasPersistedKey}
+                  disabled={!keyStatus.storageError && !keyStatus.hasActiveKey && !keyStatus.hasPersistedKey}
                   onClick={() => setConfirmClearKey(true)}
                 >
                   {t.connection.clearKeyBtn}
                 </Button>
               </div>
 
-              <SegmentedButton
-                ariaLabel={t.connection.keySectionTitle}
-                value={keyStatus.mode}
-                tone="tonal"
-                onChange={(mode) => void setKeyPersistenceMode(mode)}
-                options={[
-                  { value: 'session', label: t.connection.keyModeSession, icon: 'timer' },
-                  { value: 'persistent', label: t.connection.keyModePersistent, icon: 'save' },
-                ]}
-              />
+              <KeyModeControl />
             </div>
           </section>
         </div>

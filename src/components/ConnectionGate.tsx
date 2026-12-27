@@ -6,7 +6,7 @@ import { Dialog } from './Dialog';
 import { Icon } from './Icon';
 import { ShapeEmblem } from './M3Shapes';
 import { ExpressiveLoader } from './Progress';
-import { SegmentedButton } from './SegmentedButton';
+import { KeyModeControl } from './KeyModeControl';
 
 export function ConnectionGate() {
   const { t } = useI18n();
@@ -18,7 +18,6 @@ export function ConnectionGate() {
     keyStatus,
     connectUsbDevice,
     disconnectDevice,
-    setKeyPersistenceMode,
     clearLocalKeys,
   } = adb;
   const connectMockDevice = __LYXII_ENABLE_MOCK__ ? adb.connectMockDevice : undefined;
@@ -237,17 +236,7 @@ export function ConnectionGate() {
               <h3 className="md-title-large">{t.connection.keySectionTitle}</h3>
             </div>
 
-            <SegmentedButton
-              ariaLabel={t.connection.keySectionTitle}
-              disabled={isBusy}
-              value={keyStatus.mode}
-              tone="tonal"
-              onChange={(mode) => void setKeyPersistenceMode(mode)}
-              options={[
-                { value: 'session', label: t.connection.keyModeSession, icon: 'timer' },
-                { value: 'persistent', label: t.connection.keyModePersistent, icon: 'save' },
-              ]}
-            />
+            <KeyModeControl disabled={isBusy} />
 
             <p className="md-body-small" style={{ margin: 0 }}>
               {keyStatus.mode === 'session'

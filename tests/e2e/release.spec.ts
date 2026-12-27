@@ -179,3 +179,21 @@ test('a damaged local record can be cleared without connecting', async ({ page }
   await expect(clear).toBeDisabled();
   await expect(page.getByText(/Not generated yet/)).toBeVisible();
 });
+
+test('private key persistence requires confirmation and the preference survives reload', async ({ page }) => {
+  await page.goto('/');
+  const session = page.getByRole('button', { name: 'This tab', exact: true });
+  const save = page.getByRole('button', { name: 'Save in browser', exact: true });
+  await save.click();
+  const prompt = page.getByRole('dialog');
+  await expect(prompt).toContainText('unencrypted');
+  await page.keyboard.press('Escape');
+  await expect(session).toHaveAttribute('aria-pressed', 'true');
+  await save.click();
+  await prompt.getByRole('button', { name: 'Save in browser' }).click();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(save).toHaveAttribute('aria-pressed', 'true');
+  await session.click();
+  await expect(session).toHaveAttribute('aria-pressed', 'true');
+});

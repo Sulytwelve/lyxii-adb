@@ -2194,6 +2194,7 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 @media (min-width: 761px) {
   .app-shell, .app-main, .nav-rail, .top-app-bar { background: var(--md-sys-color-surface-container-low); }
   .workspace-frame { padding: 0 12px 12px 0; }
+  .app-shell[data-connected="false"] .workspace-frame { padding-left: 12px; }
   .workspace-body {
     background: var(--md-sys-color-surface-container-lowest);
     border-radius: 22px;
