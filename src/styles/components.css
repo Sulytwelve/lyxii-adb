@@ -2455,24 +2455,18 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   display: none;
 }
 
-.details-tabs-shell {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  min-width: 0;
-}
-
 .details-tabs-scroll {
-  flex: 1 1 auto;
   width: 100%;
   min-width: 0;
   overflow-x: auto;
   overflow-y: hidden;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: 4px;
+  padding-bottom: 2px;
+}
+
+.details-tabs-scroll::-webkit-scrollbar {
+  display: none;
 }
 
 .md-connected-group.details-tabs-group {
@@ -2486,13 +2480,6 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   flex: none;
   white-space: nowrap;
   height: 38px;
-}
-
-.details-tabs-arrow {
-  width: 34px;
-  height: 34px;
-  border-radius: 17px;
-  flex-shrink: 0;
 }
 
 .inspector-row {

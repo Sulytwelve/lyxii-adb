@@ -134,7 +134,6 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
       clientWidth: el.clientWidth,
     }));
     expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
-    await expect(page.getByTestId('details-tabs-scroll-right')).toBeVisible();
     await tabScroll.evaluate((el) => {
       el.scrollLeft = el.scrollWidth;
     });

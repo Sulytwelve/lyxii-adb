@@ -67,19 +67,9 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
 
   const seqRef = useRef(0);
   const tabsScrollRef = useRef<HTMLDivElement | null>(null);
-  const [tabsCanScrollLeft, setTabsCanScrollLeft] = useState(false);
-  const [tabsCanScrollRight, setTabsCanScrollRight] = useState(false);
   const sessionId = client?.transportInfo.sessionId ?? null;
 
-  const syncTabsScrollState = useCallback(() => {
-    const el = tabsScrollRef.current;
-    if (!el) return;
-    setTabsCanScrollLeft(el.scrollLeft > 2);
-    setTabsCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
-  }, []);
-
   useEffect(() => {
-    syncTabsScrollState();
     const el = tabsScrollRef.current;
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
@@ -90,26 +80,14 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
         if (!atStart && !atEnd) {
           e.preventDefault();
           el.scrollLeft += e.deltaY;
-          syncTabsScrollState();
         }
       }
     };
     el.addEventListener('wheel', onWheel, { passive: false });
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(syncTabsScrollState) : null;
-    ro?.observe(el);
-    window.addEventListener('resize', syncTabsScrollState);
     return () => {
       el.removeEventListener('wheel', onWheel);
-      ro?.disconnect();
-      window.removeEventListener('resize', syncTabsScrollState);
     };
-  }, [syncTabsScrollState]);
-
-  const scrollTabsBy = (delta: number) => {
-    const el = tabsScrollRef.current;
-    if (!el) return;
-    el.scrollBy({ left: delta, behavior: 'smooth' });
-  };
+  }, []);
 
   // Clear all memory-only snapshots whenever device session changes or disconnects
   useEffect(() => {
@@ -619,62 +597,39 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
       </section>
 
       {/* 8-Group Horizontally Scrollable M3E Connected Tab Strip */}
-      <div className="details-tabs-shell">
-        {tabsCanScrollLeft ? (
-          <IconButton
-            icon="chevron_left"
-            label="Scroll tabs left"
-            tonal
-            className="details-tabs-arrow details-tabs-arrow--left"
-            onClick={() => scrollTabsBy(-220)}
-            data-testid="details-tabs-scroll-left"
-          />
-        ) : null}
-        <div
-          ref={tabsScrollRef}
-          className="details-tabs-scroll"
-          role="tablist"
-          aria-label={t.details.heading}
-          onScroll={syncTabsScrollState}
-        >
-          <div className="md-connected-group details-tabs-group">
-            {INSPECTOR_GROUPS.map((g) => {
-              const active = activeGroup === g.id;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={`md-connected-group__item ${active ? 'md-connected-group__item--active' : ''}`}
-                  onClick={(e) => {
-                    setActiveGroup(g.id);
-                    setSearchQuery('');
-                    e.currentTarget.scrollIntoView({
-                      behavior: 'smooth',
-                      block: 'nearest',
-                      inline: 'center',
-                    });
-                  }}
-                  data-testid={`details-tab-${g.id}`}
-                >
-                  <Icon name={g.icon} size={17} filled={active} />
-                  <span>{tabLabel(g.id)}</span>
-                </button>
-              );
-            })}
-          </div>
+      <div
+        ref={tabsScrollRef}
+        className="details-tabs-scroll"
+        role="tablist"
+        aria-label={t.details.heading}
+      >
+        <div className="md-connected-group details-tabs-group">
+          {INSPECTOR_GROUPS.map((g) => {
+            const active = activeGroup === g.id;
+            return (
+              <button
+                key={g.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`md-connected-group__item ${active ? 'md-connected-group__item--active' : ''}`}
+                onClick={(e) => {
+                  setActiveGroup(g.id);
+                  setSearchQuery('');
+                  e.currentTarget.scrollIntoView({
+                    behavior: 'smooth',
+                    block: 'nearest',
+                    inline: 'center',
+                  });
+                }}
+                data-testid={`details-tab-${g.id}`}
+              >
+                <Icon name={g.icon} size={17} filled={active} />
+                <span>{tabLabel(g.id)}</span>
+              </button>
+            );
+          })}
         </div>
-        {tabsCanScrollRight ? (
-          <IconButton
-            icon="chevron_right"
-            label="Scroll tabs right"
-            tonal
-            className="details-tabs-arrow details-tabs-arrow--right"
-            onClick={() => scrollTabsBy(220)}
-            data-testid="details-tabs-scroll-right"
-          />
-        ) : null}
       </div>
 
       {/* Sensitive ID Privacy Reminder on Identifiers / Network */}
