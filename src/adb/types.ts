@@ -8,6 +8,7 @@ export type KeyPersistenceMode = 'session' | 'persistent';
 
 export interface AdbKeyStatus {
   mode: KeyPersistenceMode;
+  storageError?: boolean;
   hasActiveKey: boolean;
   hasPersistedKey: boolean;
   fingerprint: string | null;

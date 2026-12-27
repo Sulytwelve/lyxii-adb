@@ -153,3 +153,29 @@ test('touch navigation opens directories and a large portrait preview with one t
   await expect(page.getByRole('dialog').getByRole('button', { name: 'Close' })).toBeInViewport();
   await page.close();
 });
+
+test('a damaged local record can be cleared without connecting', async ({ page }) => {
+  await page.goto('/');
+  await page.getByTestId('connection-gate').waitFor();
+  await page.evaluate(async () => {
+    localStorage.setItem('lyxii-adb:key-persistence-mode', 'persistent');
+    await new Promise<void>((resolve, reject) => {
+      const open = indexedDB.open('LyxiiADB_Credentials', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('rsa_keys');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('rsa_keys', 'readwrite');
+        tx.objectStore('rsa_keys').put({ damaged: true }, 'primary');
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+        tx.onabort = () => reject(tx.error);
+      };
+    });
+  });
+  await page.reload();
+  await expect(page.getByText(/Key storage failed/)).toBeVisible();
+  const clear = page.getByRole('button', { name: 'Clear browser key' });
+  await clear.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear browser key' }).click();
+  await expect(clear).toBeDisabled();
+  await expect(page.getByText(/Not generated yet/)).toBeVisible();
+});

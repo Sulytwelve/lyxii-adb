@@ -82,12 +82,16 @@ export function AdbProvider({ children }: { children: ReactNode }) {
   const syncKeyStatus = useCallback(async () => {
     const store = credentialStoreRef.current;
     if (!store) return;
+    const seq = ++keySeq.current;
     try {
-      const seq = ++keySeq.current;
       const next = await store.getStatus();
       if (seq === keySeq.current) setKeyStatus(next);
     } catch {
-      // ignore IndexedDB unavailable
+      // Keep Clear available when a damaged record cannot be decoded.
+      if (seq === keySeq.current) {
+        setKeyStatus({ mode: store.getMode(), fingerprint: null,
+          hasActiveKey: false, hasPersistedKey: false, storageError: true });
+      }
     }
   }, []);
 

@@ -21,12 +21,31 @@ function openKeyDb(): Promise<IDBDatabase> {
         db.createObjectStore(STORE_NAME);
       }
     };
-    request.onblocked = () => reject(new Error('Credential database blocked by another tab'));
+    let blocked = false;
+    request.onblocked = () => {
+      blocked = true;
+      reject(new Error('Credential database blocked by another tab'));
+    };
     request.onsuccess = () => {
+      if (blocked) { request.result.close(); return; }
       request.result.onversionchange = () => request.result.close();
       resolve(request.result);
     };
   });
+}
+
+async function hasPersistedKey(): Promise<boolean> {
+  if (!isIndexedDbAvailable()) return false;
+  const db = await openKeyDb();
+  try {
+    return await new Promise<boolean>((resolve, reject) => {
+      const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).count(KEY_SLOT);
+      request.onsuccess = () => resolve(request.result > 0);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
 }
 
 async function readPersistedKey(): Promise<Uint8Array | null> {
@@ -48,8 +67,10 @@ async function readPersistedKey(): Promise<Uint8Array | null> {
           resolve(new Uint8Array(result.buffer, result.byteOffset, result.byteLength));
         } else if (result instanceof ArrayBuffer) {
           resolve(new Uint8Array(result));
-        } else {
+        } else if (result === undefined) {
           resolve(null);
+        } else {
+          reject(new Error('Invalid ADB key storage record'));
         }
       };
     });
@@ -231,16 +252,14 @@ export class LyxiiCredentialStore implements AdbCredentialStore {
   }
 
   private async status(): Promise<AdbKeyStatus> {
-    const persisted = await readPersistedKey().catch((error) => {
-      if (this.mode === 'persistent') throw error;
-      return null;
-    });
-    const activeBuffer = this.mode === 'persistent' ? persisted : this.sessionKey;
+    const persistent = this.mode === 'persistent';
+    const activeBuffer = persistent ? await readPersistedKey() : this.sessionKey;
+    const saved = persistent ? activeBuffer !== null : await hasPersistedKey().catch(() => false);
     const fingerprint = activeBuffer ? await computeFingerprint(activeBuffer) : null;
     return {
       mode: this.mode,
       hasActiveKey: activeBuffer !== null,
-      hasPersistedKey: persisted !== null,
+      hasPersistedKey: saved,
       fingerprint,
     };
   }

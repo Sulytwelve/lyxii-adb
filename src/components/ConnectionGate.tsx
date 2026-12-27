@@ -267,7 +267,7 @@ export function ConnectionGate() {
               <div className="spec-item">
                 <span className="spec-item__label">{t.connection.keyFingerprint}</span>
                 <span className="spec-item__value mono" style={{ fontSize: '0.82rem' }}>
-                  {keyStatus.fingerprint ?? t.connection.keyNoneGenerated}
+                  {keyStatus.storageError ? t.connection.storageError : keyStatus.fingerprint ?? t.connection.keyNoneGenerated}
                 </span>
               </div>
             </div>
@@ -277,7 +277,7 @@ export function ConnectionGate() {
                 variant="outlined"
                 size="sm"
                 icon="delete_outline"
-                disabled={isBusy || (!keyStatus.hasActiveKey && !keyStatus.hasPersistedKey)}
+                disabled={isBusy || (!keyStatus.storageError && !keyStatus.hasActiveKey && !keyStatus.hasPersistedKey)}
                 onClick={() => setConfirmClearKey(true)}
               >
                 {t.connection.clearKeyBtn}
