@@ -258,7 +258,7 @@
   height: 40px;
 }
 
-.top-app-bar__mobile-transfer {
+.md-icon-btn.top-app-bar__mobile-transfer {
   display: none;
 }
 
@@ -417,7 +417,9 @@
   flex: 1;
   min-height: 0;
   min-width: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
 }
@@ -1423,7 +1425,9 @@
 .fm-content {
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 8px 18px 88px;
 }
 
@@ -1761,7 +1765,7 @@
     display: none;
   }
 
-  .top-app-bar__mobile-transfer {
+  .md-icon-btn.top-app-bar__mobile-transfer {
     display: inline-flex;
     width: 36px;
     height: 36px;

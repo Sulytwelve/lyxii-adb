@@ -31,6 +31,8 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     // 1. Disconnected state renders cleanly with zero external network calls
     await expect(page.getByTestId('connection-gate')).toBeVisible();
     await expect(page.getByTestId('connect-mock-btn')).toBeVisible();
+    // Desktop must hide mobile-only transfer trigger in TopAppBar
+    await expect(page.locator('.top-app-bar__mobile-transfer')).toBeHidden();
 
     // Ensure Light theme + zh-CN for first pass screenshots
     await page.evaluate(() => {
@@ -153,9 +155,13 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     });
     await page.getByRole('button', { name: '遥测组件' }).click();
     await expect(page.getByTestId('telemetry-page')).toBeVisible();
+    const telemetryLeftBefore = (await page.getByTestId('telemetry-page').boundingBox())!.x;
     await expect(page.getByTestId('oem-protection-notice')).toBeVisible();
     await expect(page.getByTestId('telemetry-rule-cross-vendor-systemhelper')).toBeVisible();
     await expect(page.getByTestId('telemetry-rule-coloros-olc')).toBeVisible();
+    // Verify zero horizontal shift (scrollbar-gutter: stable) as async scan populates tall list
+    const telemetryLeftAfter = (await page.getByTestId('telemetry-page').boundingBox())!.x;
+    expect(Math.abs(telemetryLeftAfter - telemetryLeftBefore)).toBeLessThanOrEqual(0.5);
     if (shotsDir) {
       await page.waitForTimeout(420);
       await page.screenshot({ path: `${shotsDir}/m3e-05-telemetry-dark-zh.png` });
