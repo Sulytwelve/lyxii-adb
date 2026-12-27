@@ -55,53 +55,77 @@ export function ConnectionGate() {
   return (
     <div className="page-container" data-testid="connection-gate">
       {/* Expressive Hero Connection Tile */}
-      <section className="m3-tile m3-tile--primary m3-tile--hero">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '28px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: '1 1 460px', maxWidth: '680px' }}>
-            <div>
+      <section className="m3-tile m3-tile--primary m3-tile--hero conn-hero">
+        <div className="conn-hero__layout">
+          <div className="conn-hero__content">
+            <div className="conn-hero__eyebrow-row">
               <span
-                className="chip chip--pill"
+                className="chip chip--pill conn-hero__privacy-chip"
                 style={{
                   background: 'color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent)',
                   color: 'inherit',
                 }}
               >
                 <Icon name="verified_user" size={15} filled />
-                {t.app.privacyBadge}
+                <span>{t.app.privacyBadge}</span>
               </span>
+
+              {/* Compact inline emblem on mobile (< 760px), keeping Hero tight and expressive */}
+              {!isBusy ? (
+                <div className="conn-hero__emblem-compact">
+                  <ShapeEmblem
+                    shape={phase === 'error' ? 'softBurst' : 'cookie12'}
+                    size={52}
+                    fill={
+                      phase === 'error'
+                        ? 'var(--md-sys-color-error-container)'
+                        : 'var(--md-sys-color-primary)'
+                    }
+                    color={
+                      phase === 'error'
+                        ? 'var(--md-sys-color-on-error-container)'
+                        : 'var(--md-sys-color-on-primary)'
+                    }
+                  >
+                    <Icon
+                      name={
+                        phase === 'unsupported'
+                          ? 'browser_not_supported'
+                          : phase === 'error'
+                            ? 'usb_off'
+                            : 'cable'
+                      }
+                      size={22}
+                      filled
+                    />
+                  </ShapeEmblem>
+                </div>
+              ) : null}
             </div>
 
             {phase === 'unsupported' ? (
               <>
-                <h2 className="md-display-sm" style={{ color: 'inherit' }}>
+                <h2 className="md-display-sm conn-hero__title" style={{ color: 'inherit' }}>
                   {t.connection.unsupportedTitle}
                 </h2>
-                <p className="md-body-medium" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
+                <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
                   {capability.reason === 'insecure-context'
                     ? t.connection.insecureContextDesc
                     : t.connection.unsupportedDesc}
                 </p>
               </>
             ) : isBusy ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '20px', paddingBlock: '6px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingBlock: '4px' }}>
                 <ExpressiveLoader label={t.topbar.connecting} />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <h2 className="md-headline-medium" style={{ color: 'inherit' }}>
+                  <h2 className="md-headline-medium conn-hero__title" style={{ color: 'inherit' }}>
                     {phase === 'selecting'
                       ? t.connection.selectingTitle
                       : phase === 'authorizing'
                         ? t.connection.authorizingTitle
                         : t.connection.connectingTitle}
                   </h2>
-                  <p className="md-body-medium" style={{ margin: 0, color: 'inherit', opacity: 0.86 }}>
+                  <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.86 }}>
                     {phase === 'selecting'
                       ? t.connection.selectingDesc
                       : phase === 'authorizing'
@@ -112,10 +136,10 @@ export function ConnectionGate() {
               </div>
             ) : (
               <>
-                <h2 className="md-display-hero" style={{ color: 'inherit' }}>
+                <h2 className="md-display-hero conn-hero__title" style={{ color: 'inherit' }}>
                   {t.connection.titleDisconnected}
                 </h2>
-                <p className="md-body-medium" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
+                <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
                   {t.connection.subtitleDisconnected}
                 </p>
               </>
@@ -133,7 +157,7 @@ export function ConnectionGate() {
               </div>
             ) : null}
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', paddingTop: '6px' }}>
+            <div className="conn-hero__actions">
               {capability.supported ? (
                 <Button
                   variant="filled"
@@ -142,6 +166,7 @@ export function ConnectionGate() {
                   disabled={isBusy}
                   onClick={() => void connectUsbDevice()}
                   data-testid="connect-usb-btn"
+                  className="conn-hero__cta"
                 >
                   {t.connection.connectBtn}
                 </Button>
@@ -155,6 +180,7 @@ export function ConnectionGate() {
                   disabled={isBusy}
                   onClick={() => void connectMockDevice()}
                   data-testid="connect-mock-btn"
+                  className="conn-hero__cta"
                 >
                   {t.connection.connectMockBtn}
                 </Button>
@@ -162,34 +188,36 @@ export function ConnectionGate() {
             </div>
           </div>
 
-          {/* Expressive Decorative Emblem — Morphs by state */}
+          {/* Desktop Expressive Emblem (hidden below 760px where inline compact badge is used) */}
           {!isBusy ? (
-            <ShapeEmblem
-              shape={phase === 'error' ? 'softBurst' : 'cookie12'}
-              size={136}
-              fill={
-                phase === 'error'
-                  ? 'var(--md-sys-color-error-container)'
-                  : 'var(--md-sys-color-primary)'
-              }
-              color={
-                phase === 'error'
-                  ? 'var(--md-sys-color-on-error-container)'
-                  : 'var(--md-sys-color-on-primary)'
-              }
-            >
-              <Icon
-                name={
-                  phase === 'unsupported'
-                    ? 'browser_not_supported'
-                    : phase === 'error'
-                      ? 'usb_off'
-                      : 'cable'
+            <div className="conn-hero__emblem-desktop">
+              <ShapeEmblem
+                shape={phase === 'error' ? 'softBurst' : 'cookie12'}
+                size={136}
+                fill={
+                  phase === 'error'
+                    ? 'var(--md-sys-color-error-container)'
+                    : 'var(--md-sys-color-primary)'
                 }
-                size={46}
-                filled
-              />
-            </ShapeEmblem>
+                color={
+                  phase === 'error'
+                    ? 'var(--md-sys-color-on-error-container)'
+                    : 'var(--md-sys-color-on-primary)'
+                }
+              >
+                <Icon
+                  name={
+                    phase === 'unsupported'
+                      ? 'browser_not_supported'
+                      : phase === 'error'
+                        ? 'usb_off'
+                        : 'cable'
+                  }
+                  size={46}
+                  filled
+                />
+              </ShapeEmblem>
+            </div>
           ) : null}
         </div>
       </section>

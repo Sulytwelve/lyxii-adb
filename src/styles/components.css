@@ -206,20 +206,27 @@
 /* ==================== Expressive Top App Bar ==================== */
 .top-app-bar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: var(--lyxii-topbar-height);
+  flex-direction: column;
+  gap: 10px;
   padding: 14px 28px 10px;
   background: var(--md-sys-color-surface);
   flex-shrink: 0;
 }
 
+.top-app-bar__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 44px;
+}
+
 .top-app-bar__left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+  flex: 1;
 }
 
 .top-app-bar__title {
@@ -239,6 +246,84 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
+}
+
+.top-app-bar__desktop-device {
+  display: inline-flex;
+  align-items: center;
+}
+
+.top-app-bar__lang-btn {
+  height: 40px;
+}
+
+.top-app-bar__mobile-transfer {
+  display: none;
+}
+
+.top-app-bar__mobile-device {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+
+.top-app-bar__mobile-device-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Connection Hero & Overview Hero layout primitives */
+.conn-hero__layout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+}
+
+.conn-hero__content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 680px;
+}
+
+.conn-hero__eyebrow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.conn-hero__emblem-compact {
+  display: none;
+  flex-shrink: 0;
+}
+
+.conn-hero__emblem-desktop {
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.conn-hero__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.overview-hero__main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.overview-hero__emblem {
   flex-shrink: 0;
 }
 
@@ -1492,6 +1577,11 @@
   box-shadow: var(--md-sys-elevation-3);
 }
 
+.m3-floating-toolbar__count {
+  padding-right: 6px;
+  white-space: nowrap;
+}
+
 .m3-floating-orbiter {
   display: inline-flex;
   align-items: center;
@@ -1505,6 +1595,7 @@
   color: var(--md-sys-color-on-error);
   font-size: 0.84rem;
   font-weight: 660;
+  white-space: nowrap;
   cursor: pointer;
   box-shadow: var(--md-sys-elevation-3);
   transition:
@@ -1590,19 +1681,22 @@
   }
 }
 
+/* Compact / Mobile Adaptive Strategy (<= 760px: covers 600px, 430px, 390px, 360px) */
 @media (max-width: 760px) {
   .app-shell {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) auto;
   }
 
+  /* Preserve bottom navigation bar with crisp compact spacing & zero sharp-corner overshoot */
   .nav-rail {
     order: 2;
     width: 100% !important;
     flex-direction: row;
-    padding: 6px 8px;
+    padding: 6px 6px max(6px, env(safe-area-inset-bottom));
     align-items: center;
     justify-content: space-around;
+    gap: 0;
   }
 
   .nav-rail__header,
@@ -1614,19 +1708,339 @@
     flex-direction: row;
     justify-content: space-around;
     width: 100%;
+    gap: 2px;
   }
 
+  .nav-rail__item {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 2px;
+    gap: 3px;
+  }
+
+  .nav-rail__item-pill {
+    width: 50px;
+    height: 30px;
+    border-radius: 15px;
+  }
+
+  .nav-rail__item--active .nav-rail__item-pill {
+    border-radius: 15px;
+  }
+
+  .nav-rail__item:active .nav-rail__item-pill {
+    border-radius: 10px;
+  }
+
+  .nav-rail__label {
+    font-size: 0.7rem;
+    max-width: 100%;
+  }
+
+  /* Adaptive Compact Top App Bar: full untruncated title on Row 1, dedicated device bar on Row 2 */
   .top-app-bar {
-    padding: 12px 16px 8px;
+    padding: 10px 14px 8px;
+    gap: 8px;
   }
 
+  .top-app-bar__row {
+    min-height: 40px;
+    gap: 8px;
+  }
+
+  .top-app-bar__title {
+    font-size: 1.32rem;
+    letter-spacing: -0.02em;
+  }
+
+  .top-app-bar__mock-chip {
+    display: none;
+  }
+
+  .top-app-bar__desktop-device {
+    display: none;
+  }
+
+  .top-app-bar__mobile-transfer {
+    display: inline-flex;
+    width: 36px;
+    height: 36px;
+  }
+
+  .top-app-bar__actions {
+    gap: 6px;
+  }
+
+  .top-app-bar__actions .md-icon-btn {
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+  }
+
+  .top-app-bar__lang-btn {
+    height: 36px;
+    padding: 0 11px;
+    border-radius: 18px;
+    font-size: 0.78rem;
+  }
+
+  .top-app-bar__mobile-device {
+    display: flex;
+  }
+
+  /* Tighter vertical cadence & expressive spacing on mobile */
   .page-container {
-    padding: 10px 16px 32px;
+    padding: 8px 14px 24px;
+    gap: 14px;
   }
 
+  .bento-grid {
+    gap: 12px;
+  }
+
+  .m3-tile {
+    border-radius: var(--md-sys-shape-corner-large-increased);
+    padding: 18px 18px;
+  }
+
+  .m3-tile--hero {
+    border-radius: var(--md-sys-shape-corner-extra-large);
+    padding: 18px 18px;
+  }
+
+  .m3-group-item {
+    padding: 14px 16px;
+  }
+
+  /* Disconnected Connection Gate Hero: compact inline Cookie emblem, dense above-the-fold CTA */
+  .conn-hero__layout {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .conn-hero__content {
+    gap: 11px;
+  }
+
+  .conn-hero__emblem-desktop {
+    display: none;
+  }
+
+  .conn-hero__emblem-compact {
+    display: inline-flex;
+  }
+
+  .conn-hero__privacy-chip {
+    height: auto;
+    min-height: 26px;
+    padding: 4px 10px;
+    white-space: normal;
+    line-height: 1.25;
+    font-size: 0.72rem;
+  }
+
+  .conn-hero__title {
+    font-size: 1.5rem;
+    line-height: 1.18;
+  }
+
+  .conn-hero__desc {
+    font-size: 0.84rem;
+    line-height: 1.48;
+  }
+
+  .conn-hero__actions {
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 4px;
+  }
+
+  .conn-hero__cta {
+    width: 100%;
+    height: 46px;
+    border-radius: 23px;
+    font-size: 0.9rem;
+    padding: 0 18px;
+  }
+
+  .conn-hero__cta:active:not(:disabled) {
+    border-radius: 14px;
+  }
+
+  /* Overview Bento compact typography & emblems */
+  .md-display-hero {
+    font-size: 1.95rem;
+  }
+
+  .md-display-metric {
+    font-size: 1.72rem;
+  }
+
+  .md-display-sm {
+    font-size: 1.48rem;
+  }
+
+  .overview-hero__main {
+    gap: 12px;
+  }
+
+  .overview-hero__emblem .shape-emblem {
+    width: 82px !important;
+    height: 82px !important;
+  }
+
+  .overview-hero__emblem .shape-emblem span:nth-child(2) {
+    font-size: 1.42rem !important;
+  }
+
+  .quick-drop-zone {
+    padding: 16px 16px;
+    gap: 12px;
+    border-radius: var(--md-sys-shape-corner-large-increased);
+  }
+
+  /* Connected Button Groups compact fit */
+  .md-connected-group {
+    width: 100%;
+  }
+
+  .md-connected-group__item {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+    gap: 5px;
+    flex: 1 1 auto;
+  }
+
+  .md-connected-group__item--active {
+    padding-inline: 14px;
+  }
+
+  /* List entries stack cleanly on compact widths */
+  .list-entry {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .list-entry__actions {
+    justify-content: flex-start;
+  }
+
+  /* Telemetry summary compact 2x2 */
+  .telemetry-stat-pill {
+    padding: 12px 14px;
+    border-radius: var(--md-sys-shape-corner-large);
+  }
+
+  /* File Manager compact mobile optimization */
   .fm-shell {
     margin: 0;
     border-radius: 0;
+  }
+
+  .fm-toolbar {
+    padding: 10px 14px 8px;
+    gap: 8px;
+  }
+
+  .fm-toolbar .search-field {
+    min-width: 0;
+    flex: 1 1 180px;
+  }
+
+  .fm-pathbar {
+    padding: 4px 12px 10px;
+  }
+
+  .fm-content {
+    padding: 6px 10px 84px;
+  }
+
+  .fm-table td,
+  .fm-table th {
+    padding: 8px 6px;
+  }
+
+  .fm-col-modified {
+    display: none;
+  }
+
+  .m3-floating-toolbar-dock {
+    bottom: 12px;
+    max-width: calc(100vw - 16px);
+    gap: 8px;
+  }
+
+  .m3-floating-toolbar {
+    padding: 4px 6px 4px 6px;
+    gap: 2px;
+  }
+
+  .m3-floating-toolbar .md-icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+  }
+
+  .m3-floating-toolbar__count {
+    font-size: 0.78rem;
+    padding-right: 4px;
+  }
+
+  .m3-floating-toolbar .md-btn--sm {
+    height: 34px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  .m3-floating-orbiter {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    border-radius: 14px;
+  }
+
+  .m3-floating-orbiter__label {
+    display: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .m3-floating-toolbar__btn-text {
+    display: none;
+  }
+
+  .m3-floating-toolbar .md-btn--sm {
+    width: 36px;
+    padding: 0;
+  }
+
+  .top-app-bar__title {
+    font-size: 1.18rem;
+  }
+
+  .conn-hero__title {
+    font-size: 1.35rem;
+  }
+
+  .kv-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .kv-row__value {
+    text-align: left;
+  }
+
+  .fm-col-actions {
+    display: none;
+  }
+
+  .nav-rail__label {
+    font-size: 0.66rem;
   }
 }
 

@@ -846,7 +846,7 @@ export function FileManagerPage() {
                     ) : null}
                   </button>
                 </th>
-                <th style={{ width: '175px' }}>
+                <th className="fm-col-modified" style={{ width: '175px' }}>
                   <button
                     type="button"
                     className="md-btn md-btn--text md-btn--sm"
@@ -859,7 +859,7 @@ export function FileManagerPage() {
                     ) : null}
                   </button>
                 </th>
-                <th style={{ width: '140px', textAlign: 'right' }}>{t.files.colActions}</th>
+                <th className="fm-col-actions" style={{ width: '140px', textAlign: 'right' }}>{t.files.colActions}</th>
               </tr>
             </thead>
             <tbody>
@@ -906,10 +906,10 @@ export function FileManagerPage() {
                     <td className="tabular md-body-small" style={{ color: selected ? 'inherit' : undefined }}>
                       {entry.type === 'directory' ? '—' : formatBytes(entry.size)}
                     </td>
-                    <td className="tabular md-body-small" style={{ color: selected ? 'inherit' : undefined }}>
+                    <td className="tabular md-body-small fm-col-modified" style={{ color: selected ? 'inherit' : undefined }}>
                       {formatTimestamp(entry.mtime, locale)}
                     </td>
-                    <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                    <td className="fm-col-actions" style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px' }}>
                         {previewable ? (
                           <IconButton
@@ -1010,7 +1010,7 @@ export function FileManagerPage() {
               onClick={() => setSelectedPaths(new Set())}
               style={{ color: 'inherit' }}
             />
-            <strong className="md-label-large" style={{ paddingRight: '6px' }}>
+            <strong className="md-label-large m3-floating-toolbar__count">
               {fmt(t.files.selectedCount, { count: selectedEntries.length })}
             </strong>
             <Button
@@ -1019,7 +1019,7 @@ export function FileManagerPage() {
               icon="download"
               onClick={() => void handleDownloadTargets(selectedEntries)}
             >
-              {t.files.download}
+              <span className="m3-floating-toolbar__btn-text">{t.files.download}</span>
             </Button>
             <IconButton
               icon="content_copy"
@@ -1053,10 +1053,12 @@ export function FileManagerPage() {
           <button
             type="button"
             className="m3-floating-orbiter"
+            aria-label={t.files.delete}
+            title={t.files.delete}
             onClick={() => setDeleteTargets(selectedEntries)}
           >
-            <Icon name="delete" size={19} filled />
-            <span>{t.files.delete}</span>
+            <Icon name="delete" size={20} filled />
+            <span className="m3-floating-orbiter__label">{t.files.delete}</span>
           </button>
         </div>
       ) : null}

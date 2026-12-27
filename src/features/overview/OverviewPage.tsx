@@ -186,8 +186,8 @@ export function OverviewPage() {
               />
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '20px', flexWrap: 'wrap' }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: '1 1 240px' }}>
+            <div className="overview-hero__main">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: '1 1 180px' }}>
                 <span className="md-label-large" style={{ opacity: 0.82, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
                   {brandLine || unavailable}
                 </span>
@@ -197,32 +197,34 @@ export function OverviewPage() {
               </div>
 
               {/* Expressive 12-sided Cookie Emblem for Android Release & API */}
-              <ShapeEmblem
-                shape="cookie12"
-                size={108}
-                fill="var(--md-sys-color-primary)"
-                color="var(--md-sys-color-on-primary)"
-              >
-                <span className="md-label-small" style={{ opacity: 0.88 }}>
-                  Android
-                </span>
-                <span
-                  style={{
-                    fontFamily: 'var(--md-ref-typeface-brand)',
-                    fontSize: '1.85rem',
-                    fontWeight: 780,
-                    lineHeight: 1.05,
-                    letterSpacing: '-0.03em',
-                  }}
+              <div className="overview-hero__emblem">
+                <ShapeEmblem
+                  shape="cookie12"
+                  size={108}
+                  fill="var(--md-sys-color-primary)"
+                  color="var(--md-sys-color-on-primary)"
                 >
-                  {overview?.androidVersion ?? '—'}
-                </span>
-                {overview?.apiLevel ? (
-                  <span className="md-label-small tabular" style={{ opacity: 0.86 }}>
-                    API {overview.apiLevel}
+                  <span className="md-label-small" style={{ opacity: 0.88 }}>
+                    Android
                   </span>
-                ) : null}
-              </ShapeEmblem>
+                  <span
+                    style={{
+                      fontFamily: 'var(--md-ref-typeface-brand)',
+                      fontSize: '1.85rem',
+                      fontWeight: 780,
+                      lineHeight: 1.05,
+                      letterSpacing: '-0.03em',
+                    }}
+                  >
+                    {overview?.androidVersion ?? '—'}
+                  </span>
+                  {overview?.apiLevel ? (
+                    <span className="md-label-small tabular" style={{ opacity: 0.86 }}>
+                      API {overview.apiLevel}
+                    </span>
+                  ) : null}
+                </ShapeEmblem>
+              </div>
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
