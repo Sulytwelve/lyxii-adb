@@ -104,6 +104,7 @@ export function NavigationRail({
           type="button"
           className={`nav-rail__item ${drawerOpen ? 'nav-rail__item--active' : ''}`}
           aria-expanded={drawerOpen}
+          aria-label={activeCount > 0 ? fmt(t.transfers.activeBadge, { count: activeCount }) : t.nav.transfers}
           onClick={toggleDrawer}
         >
           <span className="nav-rail__item-pill">

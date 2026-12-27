@@ -197,3 +197,19 @@ test('private key persistence requires confirmation and the preference survives 
   await session.click();
   await expect(session).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('landscape file actions stay reachable while scrolling the whole pane', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 320 });
+  await page.goto('/');
+  await page.getByTestId('connect-mock-btn').click();
+  await page.getByTestId('overview-drop-zone').waitFor();
+  await page.getByRole('button', { name: 'Files', exact: true }).click();
+  const pane = page.getByTestId('file-manager-page');
+  await pane.getByRole('checkbox', { name: 'DCIM' }).check();
+  const dock = page.getByTestId('fm-selection-bar');
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  await pane.evaluate(e => e.scrollTop = e.scrollHeight);
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  const last = (await pane.locator('.fm-row').last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await dock.boundingBox())!.y + 1);
+});

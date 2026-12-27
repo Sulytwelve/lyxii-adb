@@ -215,6 +215,7 @@ export function FileManagerPage() {
 
   useEffect(() => {
     setSearchQuery('');
+    document.querySelector('.fm-shell')?.scrollTo(0, 0);
     document.querySelector('.fm-content')?.scrollTo(0, 0);
     const crumbs = document.querySelector('.fm-breadcrumbs');
     if (crumbs) crumbs.scrollLeft = crumbs.scrollWidth;

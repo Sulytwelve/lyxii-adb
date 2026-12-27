@@ -1615,7 +1615,7 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   position: absolute;
   left: 50%;
   bottom: 18px;
-  transform: translateX(-50%);
+  transform: translateX(var(--dock-x, -50%));
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -1626,11 +1626,11 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 @keyframes m3-toolbar-pop {
   from {
     opacity: 0.92;
-    transform: translate(-50%, 14px) scale(0.94);
+    transform: translate(var(--dock-x, -50%), 14px) scale(0.94);
   }
   to {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(var(--dock-x, -50%), 0) scale(1);
   }
 }
 
@@ -2353,16 +2353,34 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 @media (max-height: 520px) {
   .top-app-bar { padding-block: 2px; }
   .nav-rail__item { min-height: 44px; padding-block: 2px; }
-  .nav-rail__label { display: none; }
+  .nav-rail:not(.nav-rail--expanded) .nav-rail__label { display: none; }
   .fm-toolbar { padding-block: 4px; gap: 4px; }
   .fm-pathbar { padding-block: 2px; }
   .fm-pathbar .md-icon-btn { width: 32px; height: 32px; }
-  .fm-shell { overflow-y: auto; }
-  .fm-content { min-height: 136px; }
+  /* Let the tool and path rows scroll away on short screens. */
+  .fm-shell { overflow-y: auto; scrollbar-gutter: stable; scroll-padding: 42px 0 76px; }
+  .fm-toolbar, .fm-pathbar { flex: none; }
+  .fm-content { overflow: visible; flex: 1 0 auto; padding-bottom: 10px; }
+  .m3-floating-toolbar-dock {
+    --dock-x: 0px;
+    position: sticky;
+    left: auto;
+    bottom: 8px;
+    flex: none;
+    align-self: center;
+    margin-block: 4px 10px;
+  }
   .md-dialog__header { padding-block: 10px 4px; }
   .md-dialog__footer { padding-block: 6px; }
   .fm-preview img { max-height: max(64px, calc(100dvh - 144px)); }
   .transfer-drawer { max-height: calc(100dvh - 78px); bottom: 60px; }
+}
+
+@media (min-width: 600px) and (max-width: 760px) {
+  .fm-toolbar > div:first-child { width: auto; }
+  .fm-toolbar > div:last-child { flex-basis: 200px; }
+  .fm-toolbar [data-testid="fm-new-folder-btn"] { width: 42px; padding: 0; }
+  .fm-toolbar [data-testid="fm-new-folder-btn"] > span:not(.ms-icon) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
