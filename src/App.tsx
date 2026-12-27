@@ -6,6 +6,7 @@ import { SnackbarHost } from './components/SnackbarHost';
 import { TopAppBar } from './components/TopAppBar';
 import { TransferDrawer } from './components/TransferDrawer';
 import { AppManagerPage } from './features/apps/AppManagerPage';
+import { DeviceDetailsPage } from './features/details/DeviceDetailsPage';
 import { FileManagerPage } from './features/files/FileManagerPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { ShizukuPage } from './features/shizuku/ShizukuPage';
@@ -61,15 +62,17 @@ function WorkspaceShell() {
             {!isConnected ? (
               <ConnectionGate />
             ) : activeSection === 'overview' ? (
-              <OverviewPage />
+              <OverviewPage onNavigate={setActiveSection} />
+            ) : activeSection === 'details' ? (
+              <DeviceDetailsPage key={client.transportInfo.sessionId} onNavigate={setActiveSection} />
             ) : activeSection === 'files' ? (
               <FileManagerPage />
             ) : !overview ? (
-              <OverviewPage />
+              <OverviewPage onNavigate={setActiveSection} />
             ) : selectedUserId < 0 && activeSection !== 'shizuku' ? (
               <div className="page-container">
                 <p className="notice-banner notice-banner--warning" role="alert">{t.apps.userUnknown}</p>
-                <OverviewPage />
+                <OverviewPage onNavigate={setActiveSection} />
               </div>
             ) : activeSection === 'telemetry' ? (
               <TelemetryPage key={selectedUserId} onNavigate={setActiveSection} />

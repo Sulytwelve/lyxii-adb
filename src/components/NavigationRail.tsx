@@ -12,12 +12,13 @@ interface NavigationRailProps {
   onToggleExpand: () => void;
 }
 
-const NAV_ITEMS: ReadonlyArray<{ id: AppSection; icon: string }> = [
+const NAV_ITEMS: ReadonlyArray<{ id: AppSection; icon: string; desktopOnly?: boolean }> = [
   { id: 'overview', icon: 'smartphone' },
   { id: 'files', icon: 'folder_open' },
   { id: 'telemetry', icon: 'shield' },
   { id: 'shizuku', icon: 'bolt' },
   { id: 'apps', icon: 'apps' },
+  { id: 'details', icon: 'developer_board', desktopOnly: true },
 ];
 
 export function NavigationRail({
@@ -30,7 +31,8 @@ export function NavigationRail({
   const { activeCount, drawerOpen, toggleDrawer } = useTransfers();
 
   const overflow = useRef<HTMLDivElement>(null);
-  const extra = NAV_ITEMS.length > 5 ? NAV_ITEMS.slice(4) : [];
+  const mobileItems = NAV_ITEMS.filter((item) => !item.desktopOnly);
+  const extra = mobileItems.length > 5 ? mobileItems.slice(4) : [];
   const inExtra = extra.some(item => item.id === activeSection);
 
   return (
@@ -57,19 +59,22 @@ export function NavigationRail({
       <div className="nav-rail__items">
         {NAV_ITEMS.map((item, index) => {
           const active = activeSection === item.id;
+          const mobileParentActive = item.id === 'overview' && activeSection === 'details';
           return (
             <button
               key={item.id}
-              data-overflow={extra.length > 0 && index >= 4 || undefined}
+              data-overflow={extra.length > 0 && !item.desktopOnly && index >= 4 || undefined}
               type="button"
-              className={`nav-rail__item ${active ? 'nav-rail__item--active' : ''}`}
+              className={`nav-rail__item ${active ? 'nav-rail__item--active' : ''} ${
+                item.desktopOnly ? 'nav-rail__item--desktop-only' : ''
+              } ${mobileParentActive ? 'nav-rail__item--mobile-active' : ''}`}
               aria-label={t.nav[item.id]}
               title={t.nav[item.id]}
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
             >
               <span className="nav-rail__item-pill">
-                <Icon name={item.icon} size={22} filled={active} />
+                <Icon name={item.icon} size={22} filled={active || mobileParentActive} />
               </span>
               <span className="nav-rail__label">{t.nav[item.id]}</span>
             </button>

@@ -23,6 +23,7 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
   const closeOptions = () => options.current?.hidePopover();
   const sectionTitle: Record<AppSection, string> = {
     overview: t.overview.heading,
+    details: t.details.heading,
     files: t.files.heading,
     telemetry: t.telemetry.heading,
     shizuku: t.shizuku.heading,

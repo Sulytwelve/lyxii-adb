@@ -1,4 +1,5 @@
 import { useRef, useState, type DragEvent } from 'react';
+import type { AppSection } from '../../adb/types';
 import {
   extractDroppedUploadItems,
   extractInputFiles,
@@ -18,7 +19,11 @@ import { useSnackbar } from '../../state/snackbar-context';
 import { useTransfers } from '../../state/transfer-context';
 import { formatBytes, formatHexId } from '../../utils/format';
 
-export function OverviewPage() {
+interface OverviewPageProps {
+  onNavigate?: (section: AppSection) => void;
+}
+
+export function OverviewPage({ onNavigate }: OverviewPageProps) {
   const { t } = useI18n();
   const {
     client,
@@ -246,6 +251,22 @@ export function OverviewPage() {
                   <Icon name="security" size={14} />
                   {overview.securityPatch}
                 </span>
+              ) : null}
+              {onNavigate ? (
+                <Button
+                  variant="surface"
+                  size="sm"
+                  icon="developer_board"
+                  onClick={() => onNavigate('details')}
+                  data-testid="overview-open-details-btn"
+                  style={{
+                    marginLeft: 'auto',
+                    background: 'color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent)',
+                    color: 'inherit',
+                  }}
+                >
+                  {t.overview.openDetailsBtn}
+                </Button>
               ) : null}
             </div>
           </section>

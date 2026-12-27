@@ -2,7 +2,7 @@ export type Locale = 'zh-CN' | 'en';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-export type AppSection = 'overview' | 'files' | 'telemetry' | 'shizuku' | 'apps';
+export type AppSection = 'overview' | 'files' | 'telemetry' | 'shizuku' | 'apps' | 'details';
 
 export type KeyPersistenceMode = 'session' | 'persistent';
 

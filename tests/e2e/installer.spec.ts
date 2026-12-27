@@ -11,7 +11,7 @@ test.describe('APK / APKS / XAPK / APKM installer & OBB E2E flows', () => {
     await page.getByTestId('overview-drop-zone').waitFor();
 
     // Open App Manager
-    await page.locator('.nav-rail__items button').last().click();
+    await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: /Apps|应用管理/ }).click();
     await expect(page.getByTestId('apps-page')).toBeVisible();
 
     // Open Install Dialog

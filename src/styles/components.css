@@ -2450,6 +2450,81 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   cursor: pointer;
 }
 
+/* ==================== Raw Device Inspector & Desktop-Only Nav Item ==================== */
+.details-mobile-back {
+  display: none;
+}
+
+.details-tabs-scroll {
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.details-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.details-tabs-group {
+  flex-wrap: nowrap;
+  width: max-content;
+}
+
+.inspector-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inspector-row__main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.inspector-row__value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--md-sys-color-on-surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.inspector-row__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .nav-rail__item--desktop-only {
+    display: none !important;
+  }
+
+  .nav-rail__item--mobile-active {
+    color: var(--md-sys-color-secondary);
+  }
+
+  .nav-rail__item--mobile-active .nav-rail__item-pill {
+    background: var(--md-sys-color-secondary-container);
+    color: var(--md-sys-color-on-secondary-container);
+  }
+
+  .details-mobile-back {
+    display: flex;
+    align-items: center;
+  }
+
+  .details-tabs-group .md-connected-group__item {
+    flex: none;
+    white-space: nowrap;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0s !important;

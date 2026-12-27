@@ -82,13 +82,41 @@ export class MockDeviceClient implements DeviceClient {
       'ro.product.manufacturer': manufacturer,
       'ro.product.brand': brand,
       'ro.product.model': model,
+      'ro.product.name': 'mock_product',
       'ro.product.device': 'mock_device',
+      'ro.product.board': 'mock_board',
+      'ro.board.platform': 'kalama',
+      'ro.hardware': 'qcom',
+      'ro.soc.manufacturer': 'QTI',
+      'ro.soc.model': 'SM8550',
       'ro.build.version.release': androidVersion,
       'ro.build.version.sdk': String(apiLevel),
+      'ro.product.first_api_level': '34',
       'ro.build.display.id': 'MOCK.15.0.0.100',
+      'ro.build.version.incremental': '10042',
+      'ro.build.type': 'user',
+      'ro.build.tags': 'release-keys',
       'ro.build.version.security_patch': '2026-11-05',
+      'ro.vendor.build.security_patch': '2026-11-05',
+      'gsm.version.baseband': 'MPSS.DE.3.0-MOCK',
+      'ro.build.fingerprint': 'OnePlus/mock_product/mock_device:15/MOCK.15/10042:user/release-keys',
+      'ro.treble.enabled': 'true',
+      'ro.vndk.version': '35',
+      'ro.boot.slot_suffix': '_a',
+      'ro.boot.dynamic_partitions': 'true',
+      'ro.crypto.state': 'encrypted',
+      'ro.boot.verifiedbootstate': 'green',
+      'ro.boot.flash.locked': '1',
+      'persist.sys.dalvik.vm.lib.2': 'libart.so',
+      'dalvik.vm.heapsize': '512m',
+      'dalvik.vm.isa.arm64.variant': 'kryo785',
+      'ro.hardware.egl': 'adreno',
+      'ro.boot.bootdevice': '1d84000.ufshc',
+      'ro.serialno': 'MOCK-TEST-0001',
       'ro.product.cpu.abi': 'arm64-v8a',
       'ro.product.cpu.abilist': 'arm64-v8a,armeabi-v7a,armeabi',
+      'ro.product.cpu.abilist64': 'arm64-v8a',
+      'ro.product.cpu.abilist32': 'armeabi-v7a,armeabi',
       'ro.sf.lcd_density': '480',
       'persist.sys.locale': 'zh-CN',
       'ro.product.locale': 'en-US',
@@ -227,12 +255,114 @@ export class MockDeviceClient implements DeviceClient {
     const preview = `adb shell ${buildShellCommand(argv)}`;
     const cmd = argv[0];
 
+    if (cmd === 'getprop') {
+      if (argv[1]) {
+        return {
+          stdout: `${this.props[argv[1]] ?? ''}\n`,
+          stderr: '',
+          exitCode: 0,
+          protocol: 'shell-v2',
+          commandPreview: preview,
+        };
+      }
+      return {
+        stdout: Object.entries(this.props)
+          .map(([k, v]) => `[${k}]: [${v}]`)
+          .join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
     if (cmd === 'cat' && argv[1] === '/proc/meminfo') {
       return {
         stdout: [
           'MemTotal:       12288000 kB',
           'MemFree:         1024000 kB',
           'MemAvailable:    6450000 kB',
+          'Buffers:          180000 kB',
+          'Cached:          3100000 kB',
+          'SwapTotal:       4194304 kB',
+          'SwapFree:        2097152 kB',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'cat' && argv[1] === '/proc/version') {
+      return {
+        stdout: 'Linux version 6.1.75-android14-11-mock (build-user@build-host) #1 SMP PREEMPT\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'cat' && argv[1] === '/proc/uptime') {
+      return {
+        stdout: '93784.52 312450.11\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'getenforce') {
+      return { stdout: 'Enforcing\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'nproc') {
+      return { stdout: '8\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'uname' && argv[1] === '-m') {
+      return { stdout: 'aarch64\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'cat' && argv[1] === '/proc/cpuinfo') {
+      return {
+        stdout: [
+          'processor\t: 0',
+          'Features\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics',
+          'CPU implementer\t: 0x41',
+          'CPU architecture: 8',
+          'CPU variant\t: 0x1',
+          'CPU part\t: 0xd46',
+          'CPU revision\t: 1',
+          '',
+          'processor\t: 7',
+          'Features\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 atomics',
+          'CPU implementer\t: 0x41',
+          'CPU architecture: 8',
+          'CPU variant\t: 0x0',
+          'CPU part\t: 0xd4e',
+          'CPU revision\t: 0',
+          '',
+          'Hardware\t: Qualcomm Technologies, Inc MockPlatform',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'cat' && argv[1] === '/proc/mounts') {
+      return {
+        stdout: [
+          '/dev/block/dm-0 / erofs ro,seclabel,relatime 0 0',
+          '/dev/block/dm-1 /vendor erofs ro,seclabel,relatime 0 0',
+          '/dev/block/sda15 /data f2fs rw,lazytime,seclabel,nosuid,nodev,noatime 0 0',
+          '/dev/fuse /storage/emulated fuse rw,nosuid,nodev,noexec,noatime 0 0',
+          'tmpfs /dev tmpfs rw,seclabel,nosuid,relatime 0 0',
+          'cgroup2 /sys/fs/cgroup cgroup2 rw,nosuid,nodev,noexec 0 0',
         ].join('\n'),
         stderr: '',
         exitCode: 0,
@@ -245,6 +375,9 @@ export class MockDeviceClient implements DeviceClient {
       return {
         stdout: [
           'Filesystem       1K-blocks      Used Available Use% Mounted on',
+          '/dev/block/dm-0    4194304   4010000    184304  96% /',
+          '/dev/block/dm-1    2097152   1950000    147152  93% /vendor',
+          '/dev/block/sda15 235929600  98566144 137363456  42% /data',
           '/dev/fuse        235929600  98566144 137363456  42% /storage/emulated',
         ].join('\n'),
         stderr: '',
@@ -261,13 +394,212 @@ export class MockDeviceClient implements DeviceClient {
           '  AC powered: false',
           '  USB powered: true',
           '  Wireless powered: false',
+          '  Max charging current: 3000000',
+          '  Max charging voltage: 5000000',
           '  status: 2',
           '  health: 2',
+          '  present: true',
           '  level: 84',
           '  scale: 100',
           '  voltage: 4215',
           '  temperature: 295',
+          '  technology: Li-poly',
         ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'thermalservice') {
+      return {
+        stdout: [
+          'Thermal Status: 0',
+          'Cached temperatures:',
+          '  Temperature{mValue=34.2, mType=0, mName=cpu-0-0, mStatus=0}',
+          '  Temperature{mValue=29.5, mType=2, mName=battery, mStatus=0}',
+          '  Temperature{mValue=31.0, mType=3, mName=skin-front, mStatus=0}',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'SurfaceFlinger') {
+      return {
+        stdout: 'GLES: Qualcomm, Adreno (TM) 740, OpenGL ES 3.2 V@0676.0\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'wm' && argv[1] === 'size') {
+      return { stdout: 'Physical size: 1440x3168\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'display') {
+      return {
+        stdout: [
+          'mBaseDisplayInfo=DisplayInfo{"Built-in Screen", real 1440 x 3168, xDpi 510.0, yDpi 510.0, density 480, renderFrameRate 120.0, colorMode 0}',
+          '  DisplayModeRecord{mMode={id=1, width=1440, height=3168, fps=60.0}}',
+          '  DisplayModeRecord{mMode={id=2, width=1440, height=3168, fps=120.0}}',
+          '  mSupportedHdrTypes=[1, 2, 3, 4]',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'settings' && argv[1] === 'get' && argv.includes('android_id')) {
+      return { stdout: '9a8b7c6d5e4f3021\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'settings' && argv[1] === 'get' && argv.includes('bluetooth_address')) {
+      return { stdout: '02:00:00:00:00:00\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'settings' && argv[1] === 'get' && argv.includes('bluetooth_on')) {
+      return { stdout: '1\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
+    }
+
+    if (cmd === 'content' && argv[1] === 'query') {
+      return {
+        stdout: 'Row: 0 name=android_id, value=3849275019283746519\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'iphonesubinfo') {
+      return {
+        stdout: '',
+        stderr: 'java.lang.SecurityException: getDeviceId: The uid 2000 does not meet the requirements to access device identifiers.\n',
+        exitCode: 1,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'media.drm') {
+      return {
+        stdout: 'Widevine CDM version: 17.0.0\n  securityLevel: L1\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'ip' && argv.includes('addr')) {
+      return {
+        stdout: [
+          '1: lo    inet 127.0.0.1/8 scope host lo',
+          '12: wlan0    link/ether a6:4c:2e:11:9b:04 brd ff:ff:ff:ff:ff:ff',
+          '12: wlan0    inet 192.168.1.42/24 brd 192.168.1.255 scope global wlan0',
+          '12: wlan0    inet6 fe80::a44c:2eff:fe11:9b04/64 scope link',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'wifi') {
+      return {
+        stdout: [
+          'mWifiInfo MAC: a6:4c:2e:11:9b:04, RSSI: -52, Link speed: 1200Mbps, Frequency: 5180MHz, Wi-Fi standard: 802.11ax',
+          'mIs5GHzBandSupported=true',
+          'mIs6GHzBandSupported=true',
+          'isWpa3SaeSupported=true',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'bluetooth_manager') {
+      return {
+        stdout: 'Bluetooth Status\n  enabled: true\n  address: 02:00:00:00:00:00\n',
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'pm' && argv[1] === 'list' && argv[2] === 'features') {
+      return {
+        stdout: [
+          'feature:android.hardware.bluetooth_le',
+          'feature:android.hardware.fingerprint',
+          'feature:android.hardware.nfc',
+          'feature:android.hardware.vulkan.version=4198400',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'media.camera') {
+      return {
+        stdout: [
+          '== Camera device 0 ==',
+          '  android.lens.facing (100005): byte[1]',
+          '    [BACK]',
+          '  android.sensor.info.pixelArraySize (e0007): int32[2]',
+          '    [4096 3072]',
+          '  android.lens.info.availableApertures (50000): float[1]',
+          '    [1.8]',
+          '  android.lens.info.availableFocalLengths (50003): float[1]',
+          '    [5.56]',
+          '  android.sensor.info.physicalSize (e0006): float[2]',
+          '    [7.40 5.55]',
+          '  android.sensor.info.sensitivityRange (e0004): int32[2]',
+          '    [50 6400]',
+          '  android.flash.info.available (40000): byte[1]',
+          '    [TRUE]',
+          '  android.sensor.orientation (e000f): int32[1]',
+          '    [90]',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'dumpsys' && argv[1] === 'sensorservice') {
+      return {
+        stdout: [
+          'Sensor List:',
+          '0x00000001) invensense-icm42607 | InvenSense | ver: 1 | type: android.sensor.accelerometer(1) | maxRange=78.4 | resolution=0.002 | power=0.18 | minDelay=2500',
+          '0x00000002) invensense-icm42607-gyro | InvenSense | ver: 1 | type: android.sensor.gyroscope(4) | maxRange=34.9 | resolution=0.001 | power=0.55 | minDelay=2500',
+          '0x00000003) akm-ak09918 | AKM | ver: 1 | type: android.sensor.magnetic_field(2) | maxRange=4912 | resolution=0.15 | power=1.1 | minDelay=10000',
+        ].join('\n'),
+        stderr: '',
+        exitCode: 0,
+        protocol: 'shell-v2',
+        commandPreview: preview,
+      };
+    }
+
+    if (cmd === 'am' && argv[1] === 'start' && argv.includes('android.settings.BLUETOOTH_SETTINGS')) {
+      return {
+        stdout: 'Starting: Intent { act=android.settings.BLUETOOTH_SETTINGS }\n',
         stderr: '',
         exitCode: 0,
         protocol: 'shell-v2',
@@ -517,6 +849,47 @@ export class MockDeviceClient implements DeviceClient {
 
     if (cmd === 'sh' && argv[1] === '-c') {
       const script = argv[2] ?? '';
+      if (script.includes('/sys/devices/system/cpu')) {
+        return {
+          stdout: [
+            'CPU0\t300000\t2016000\t1200000\tschedutil',
+            'CPU1\t300000\t2016000\t1200000\tschedutil',
+            'CPU7\tDENIED\tDENIED\tDENIED\tDENIED',
+          ].join('\n'),
+          stderr: '',
+          exitCode: 0,
+          protocol: 'shell-v2',
+          commandPreview: preview,
+        };
+      }
+      if (script.includes('/sys/class/power_supply/battery')) {
+        return {
+          stdout: [
+            'current_now\t-485000',
+            'charge_full_design\t5000000',
+            'charge_full\tDENIED',
+            'cycle_count\tNA',
+            'time_to_full_now\tNA',
+          ].join('\n'),
+          stderr: '',
+          exitCode: 0,
+          protocol: 'shell-v2',
+          commandPreview: preview,
+        };
+      }
+      if (script.includes('/sys/class/thermal/thermal_zone')) {
+        return {
+          stdout: [
+            'thermal_zone0\tsoc_thermal\t36400',
+            'thermal_zone1\tgpu\t33800',
+            'thermal_zone2\tDENIED\tDENIED',
+          ].join('\n'),
+          stderr: '',
+          exitCode: 0,
+          protocol: 'shell-v2',
+          commandPreview: preview,
+        };
+      }
       if (script.includes('libshizuku.so') && this.packages.has('moe.shizuku.privileged.api')) {
         return { stdout: 'YES\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
       }
