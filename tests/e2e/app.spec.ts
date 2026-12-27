@@ -89,8 +89,33 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
       document.documentElement.dataset.theme = 'light';
     });
 
-    // 4. File Manager workflow: browse, Floating Vibrant Toolbar on select, create folder, grid/list, preview PNG
-    await page.getByRole('button', { name: '文件管理' }).click();
+    // 4. File Manager workflow: also verify Navigation Rail press & switch NEVER overshoots border-radius to 0px
+    const filesNavBtn = page.getByRole('button', { name: '文件管理' });
+    const filesPill = filesNavBtn.locator('.nav-rail__item-pill');
+    const box = await filesNavBtn.boundingBox();
+    expect(box).not.toBeNull();
+
+    // Press, hold through peak fast-spatial overshoot, release, and sample computed border-radius every frame
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+    await page.mouse.down();
+    const pressRadii = await filesPill.evaluate(async (el) => {
+      const samples: number[] = [];
+      for (let i = 0; i < 16; i += 1) {
+        samples.push(Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return samples;
+    });
+    await page.mouse.up();
+    const releaseRadii = await filesPill.evaluate(async (el) => {
+      const samples: number[] = [];
+      for (let i = 0; i < 16; i += 1) {
+        samples.push(Number.parseFloat(getComputedStyle(el).borderTopLeftRadius));
+        await new Promise((r) => requestAnimationFrame(r));
+      }
+      return samples;
+    });
+    expect(Math.min(...pressRadii, ...releaseRadii)).toBeGreaterThanOrEqual(8);
     await expect(page.getByTestId('file-manager-page')).toBeVisible();
     await expect(page.getByText('Download', { exact: true })).toBeVisible();
 
