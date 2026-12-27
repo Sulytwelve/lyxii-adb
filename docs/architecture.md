@@ -31,28 +31,26 @@ src/
 
 ## Session Isolation & Disconnect Safety
 
-Each active device connection owns:
-- A unique `sessionId` and React generation counter (`generationRef`) inside `AdbProvider`.
-- A session-scoped `AbortController` inside `TangoAdbDeviceClient` wired to both `adb.disconnected` and `navigator.usb`'s `disconnect` event.
+The connection attempt has its own abort controller. After authentication the client owns a unique `sessionId`, USB listener, disconnect promise and cancellation signal. Generation checks prevent stale attempts and overview responses from replacing an active session. User-scoped screens are keyed to the selected Android user. If the user ID is unknown, app and telemetry actions are unavailable.
 
-When a USB cable is unplugged or the user switches devices:
-1. All in-flight shell processes and ADB Sync streams are aborted immediately.
-2. Any pending async responses from the prior session are discarded via generation checks so stale data never touches the new device's UI or triggers commands against the wrong phone.
-3. Active transfer tasks in `TransferProvider` bound to the old `sessionId` are cancelled and cannot be retried against a different session.
+The workspace and transfer provider are remounted when the session changes. Navigation within a session preserves the queue and its conflict dialog. Disconnect aborts pending transfers and discards retries. Some device operations can already be committed by the time cancellation arrives.
 
-## Streaming File Transfer Architecture
+The credential store serializes local changes and waits for IndexedDB writes to complete. The session setting checks for the presence of a saved record without fetching private key bytes. See [SECURITY.md](../SECURITY.md) for the profile and tab boundaries.
 
-- **Uploads**: `File.stream()` (with chunked `Blob.slice` fallback) pipes through a byte-counting `ReadableStream` directly into `AdbSync.write()`, avoiding loading large files into RAM. Directory drops use `webkitGetAsEntry()` recursively and check existing filenames per directory before writing, prompting for Overwrite / Skip / Keep both.
-- **Downloads**:
-  - Single files prefer the Chromium File System Access API (`window.showSaveFilePicker`) to stream chunks straight from `AdbSync.read()` to disk via `FileSystemWritableFileStream`.
-  - Multiple files and recursive directories use `window.showDirectoryPicker` to mirror the directory hierarchy directly onto disk.
-  - If a browser lacks File System Access streaming, single-file Blob fallback is explicitly capped at `128 MiB` (`MAX_MEMORY_DOWNLOAD_BYTES`), preventing silent tab crashes.
-- **APK / Split APK Installation**: Streams one or multiple `.apk` files through `pm install-create`, `pm install-write -S <size> <session> <split> -` (via subprocess stdin), and `pm install-commit`, abandoning the session on failure or cancellation.
+## Streaming file transfer
+
+- Uploads use `File.stream()` or chunked Blob slices, a byte-counting stream and Tango Sync. A temporary sibling is checked for size before rename. Conflicts support skip, overwrite or keep both. Directory metadata and browser handles remain in memory during a batch.
+- Downloads use writable file handles or a directory picker. The reader waits for each write and rejects changed sizes before closing. The memory fallback is limited to one file of up to 128 MiB. Image previews use a separate 16 MiB encoded limit and revoke their Blob URLs.
+- APK installation streams through `pm install-create`, `install-write` and `install-commit`. Abandonment is best effort. Cancellation is unavailable during commit.
+- The application requests a package inventory for one user and verifies changes against a fresh query. Empty or denied responses that cannot establish state are errors. Shizuku inspection is a separate owner-profile operation.
 
 ## Material 3 Expressive Design System
 
-Because `@material/web` entered maintenance mode in mid-2024 without Material 3 Expressive support, Lyxii ADB implements its own lightweight CSS token and React component layer (`src/styles/tokens.css`, `base.css`, `components.css`):
+The interface uses CSS tokens, React components and browser-native dialogs and popovers. The device workspace uses a rail and a rounded canvas above 760 CSS pixels. Narrow layouts use the bottom navigation, with a separate contextual toolbar. A sixth destination activates the overflow menu. The order in `NavigationRail.tsx` determines which four remain immediately visible. The workspace container also responds to the rail's expanded width.
+
+Design references include [Google Design’s Expressive research](https://design.google/library/expressive-material-design-google-research) and [adaptive navigation](https://developer.android.com/develop/ui/compose/layouts/adaptive/build-adaptive-navigation).
+
 - Full light/dark/system tonal surface hierarchy (`surface-container-lowest` through `surface-container-highest`).
-- 10-step Material 3 Expressive corner scale (including `20px`, `32px`, `48px`, `9999px`) with press-state shape morphing.
-- Spring-physics motion curves with complete `@media (prefers-reduced-motion: reduce)` degradation.
-- Self-hosted variable fonts (`Roboto Flex`, `JetBrains Mono`, `Material Symbols Rounded`) with zero external network requests.
+- Finite radii on spring-animated controls and a stable scrollbar gutter on scrolling pages.
+- Spring motion and a reduced-motion mode.
+- Self-hosted variable fonts (`Roboto Flex`, `JetBrains Mono`, `Material Symbols Rounded`) bundled locally. Run `uv run scripts/subset-icons.py` after adding icon literals.

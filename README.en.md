@@ -2,23 +2,23 @@
 
 [简体中文](./README.md) · **English**
 
-Lyxii ADB is an open-source, privacy-first browser Android USB device manager built with **TypeScript (Strict Mode)**, **Tango ADB**, and **Material 3 Expressive**, designed for pure static deployment on Cloudflare Pages (`adb.lyxii.dev`).
+Lyxii ADB is a browser-based Android USB device manager by [sulytwelve · Lyxii](https://lyxii.dev/). It uses TypeScript, Tango ADB and Material 3 Expressive. The planned production origin is `https://adb.lyxii.dev/`. See the [pre-release checks and limitations](./docs/release-audit.md).
 
-> Zero backend servers, zero databases, zero accounts, zero local ADB binaries or bridges, zero Android helper apps, zero third-party runtime CDNs, and zero analytics. All device communication occurs directly between your browser and Android device over local WebUSB.
+Check the origin before approving USB debugging. The static host serves the page, scripts and fonts. Device communication stays between the browser and phone. The app has no backend, account, analytics, remote runtime scripts or local ADB bridge. The host still handles normal web requests. External links open other sites.
 
 ## Features
 
 - **WebUSB ADB Connection & Authentication**: Native in-browser USB device selection, 2048-bit RSA authentication, phone approval guidance, unexpected USB unplug handling, safe device switching with session isolation, USB interface-busy detection, and platform troubleshooting.
-- **Controlled RSA Key Management**: Session-only in-memory keys by default; opt-in local IndexedDB persistence; explicit one-click browser key clearing clearly distinguished from revoking USB debugging trust on Android.
+- **Controlled RSA Key Management**: Session-only in-memory keys by default; opt-in unencrypted IndexedDB storage on this origin; explicit one-click browser key clearing clearly distinguished from revoking USB debugging trust on Android.
 - **Read-Only Device Overview**: Performs strictly read-only queries after connect to display manufacturer/brand/model, Android version & API level, build ID, security patch, CPU ABIs, RAM, shared storage, battery metrics, and ADB transport session state. Supports quick drag-and-drop uploads directly into `/sdcard/Download/Lyxii_ADB/` (created only once you start an upload).
-- **Streaming File Manager & Transfer Center**: Opens `/sdcard` by default with interactive breadcrumbs and editable path bar, list/grid views, sorting, directory search, multi-select, streaming file & recursive folder upload/download, create folder, rename, copy, move, delete, and bounded image preview (≤ 16 MiB). Prioritizes the File System Access API for streaming-to-disk downloads and always prompts before overwriting duplicate names (Overwrite / Skip / Keep both).
+- **Streaming File Manager & Transfer Center**: Opens `/sdcard` by default with interactive breadcrumbs and editable path bar, list/grid views, sorting, directory search, multi-select, streaming file & recursive folder upload/download, create folder, rename, copy, move, delete, and bounded image preview (≤ 16 MiB). Prioritizes the File System Access API for streaming-to-disk downloads and prompts for conflicts during uploads and directory saves. A single Save As uses the native picker.
 - **Auditable OEM Telemetry Component Manager**: Uses a curated, versioned, exact-package-name ruleset (referencing [TelemetryCleaner](https://github.com/Eynnzerr/TelemetryCleaner) and public empirical reports). Strictly no keyword heuristics, no AI risk scoring, and no automated bulk deletion. Supports independent cross-vendor checks, explicit Android user targeting, ADB command preview, post-action state verification, and targeted ROM-protection notices for OPPO / OnePlus / realme / vivo / iQOO devices.
-- **Shizuku One-Click Starter**: Inspects `moe.shizuku.privileged.api` installation, version metadata, and available starter paths (`libshizuku.so` on Shizuku v13.5+ vs legacy `start.sh`), executes the selected command via USB ADB, shows real stdout/stderr/exit code, and checks `shizuku_server` process status.
+- **Shizuku** checks user 0 for `moe.shizuku.privileged.api` installation, version metadata, and available starter paths (`libshizuku.so` on Shizuku v13.5+ vs legacy `start.sh`), executes the selected command via USB ADB, shows real stdout/stderr/exit code, and checks `shizuku_server` process status.
 - **App Manager**: Categorizes User, System, Disabled, and Uninstalled preinstalled packages; supports single and Split APK streaming installs (`pm install-create` / `install-write` / `install-commit`), APK extraction via ADB Sync, disable/enable, user-space uninstall, and preinstalled APK restoration with extra confirmation for system apps.
 
 ## Browser Compatibility
 
-- Requires a modern desktop Chromium browser (Chrome, Edge, Brave, Vivaldi, Opera) with **WebUSB**, **Web Streams**, and **Web Crypto** support over HTTPS or `localhost`.
+- Requires a recent desktop Chromium browser with **WebUSB**, **Web Streams**, and **Web Crypto** support over HTTPS or `localhost`.
 - Streaming large file and folder downloads use the Chromium **File System Access API** (`showSaveFilePicker` / `showDirectoryPicker`). When unavailable, single-file downloads enforce a 128 MiB in-memory cap rather than risking tab OOM.
 - Firefox and Safari do not currently ship WebUSB.
 
@@ -26,17 +26,23 @@ See [docs/device-compatibility.md](./docs/device-compatibility.md) for Windows d
 
 ## Local Development
 
-Prerequisites: Node.js 22+ and pnpm 10+.
+Tested with Node.js 24 and pnpm 12. Run `pnpm exec playwright install chromium` once for browser tests. Stop the project’s Vite server before running the test suite.
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev            # Local development server
 pnpm dev:mock       # Isolated test-harness mock mode (excluded from production builds)
 pnpm typecheck      # Strict TypeScript check
 pnpm test           # Unit tests (Vitest)
 pnpm test:e2e       # End-to-end browser verification (Playwright)
 pnpm build          # Production static bundle in dist/
+pnpm test:production # Build and check CSP, mock exclusion, requests and performance
+pnpm test:device     # Opt in separately with desktop Chrome and a test phone
 ```
+
+Regular tests have no device access. The optional device script waits for manual USB selection and Android approval. It reads the overview, file listing, rule matches, Shizuku status and app list, then disconnects and checks handle release. It saves no screenshots, traces or raw device output. Android may remember debugging trust if you choose to allow it.
+
+After adding icon literals, run `uv run scripts/subset-icons.py`. After dependency changes run `pnpm notices` and review `public/notices.txt`. Use a dedicated origin, restrict previews and disable script injection and analytics.
 
 ## Cloudflare Pages Deployment
 
@@ -56,6 +62,12 @@ Lyxii ADB builds to a purely static bundle (`dist/`):
 - [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) — Dependency, font, and ruleset attributions.
 
 ## Known Limitations
+
+- Read-only device checks used desktop Chrome on Windows and Android 12. Other browsers, OTG, secondary profiles and changes to phones require separate tests.
+- Switching to session mode deletes the saved key copy. Clearing keys cannot end active connections, clear other tabs’ memory or revoke phone-side trust.
+- Uploads stage a sibling file before a size check and rename. Disconnects may leave `.lyxii-*.part` files. Batch operations can partially complete. Pickers omit empty upload directories. Recursive downloads stop at links or special files. Concurrent path changes can race checks.
+- The 16 MiB preview cap applies to encoded bytes. Decoding may consume more memory. Directory metadata scales with entry count. Ambiguous legacy Sync errors block writes.
+- A brand or package match does not establish data collection. Restoring a system APK cannot recover deleted app data. The legacy Shizuku script is in shared storage. Cancel if you cannot trust its contents.
 
 - First release supports USB ADB only (no wireless ADB, TCP 5555, mDNS, or local WebSocket bridge).
 - Does not implement Shizuku Binder proxying, Dhizuku proxying, Device Owner provisioning, root elevation, or OEM ROM protection bypasses.

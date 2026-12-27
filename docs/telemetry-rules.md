@@ -35,4 +35,8 @@ Each `TelemetryRule` entry contains:
 
 ## Upstream Attribution
 
-The bundled catalog (`catalogVersion: 2026.12.1`, 19 exact-package entries) references the package directory, empirical analyses, and community feedback curated by **Eynnzerr/TelemetryCleaner** (MIT License, https://github.com/Eynnzerr/TelemetryCleaner).
+The bundled catalog (`catalogVersion: 2026.12.2`, 19 exact-package entries) references the package directory, empirical analyses, and community feedback curated by **Eynnzerr/TelemetryCleaner** (MIT License, https://github.com/Eynnzerr/TelemetryCleaner/tree/a6bd3c93a00310d7b6a5ee492f3ef18620b156bf).
+
+Verification labels refer to the cited reports, not universal device support. The matched tab includes rules relevant to the vendor and cross-vendor rules even when the app is absent. Only the per-user inventory establishes package presence. Package names alone cannot establish observed network activity or identity of a signing certificate.
+
+The Motorola and Nubia entries do not offer user uninstall. Restoration requires a previously removed system package still listed for the selected user. App data is outside this recovery flow. Review the source revision, device scope, risk, actions and recovery text together when changing a rule. Update the version and tests with each catalog change.

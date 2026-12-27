@@ -1,15 +1,15 @@
 # Browser & Device Compatibility
 
-## Supported Browsers
+## Compatibility and evidence
 
-| Browser | WebUSB ADB | Streaming File/Folder Save | Status |
-| --- | --- | --- | --- |
-| Google Chrome (Desktop, recent) | Yes | Yes (File System Access API) | Fully supported |
-| Microsoft Edge (Desktop, recent) | Yes | Yes | Fully supported |
-| Brave / Vivaldi / Opera (Desktop) | Yes | Yes (unless FSA disabled) | Supported |
-| Chrome on Android (OTG) | Yes | Limited (no directory picker; 128 MiB fallback cap) | Partial |
-| Firefox | No | No | Unsupported |
-| Safari | No | No | Unsupported |
+| Environment | Evidence |
+| --- | --- |
+| Recent Windows desktop Chrome | Read-only WebUSB session with one Android 12 phone. Native file and directory saves require a separate write test. |
+| Edge and Chromium derivatives | Check `navigator.usb`, user permissions and file picker availability. Browser policies may restrict these APIs. |
+| Phone or tablet with USB host support | Responsive UI tested in Chromium emulation. Cable, OTG, host mode, driver and picker behavior remain unverified. |
+| Browser without WebUSB, including typical Firefox and Safari installations | Connection unavailable. No backend or bridge fallback. |
+
+Single-file Blob fallback is capped at 128 MiB. Multi-file saves need a directory picker. The UI also uses native popovers, modal dialogs and `AbortSignal.any`. See [MDN WebUSB](https://developer.mozilla.org/en-US/docs/Web/API/WebUSB_API) and [Android ADB](https://developer.android.com/tools/adb).
 
 > **Secure Context Requirement**: WebUSB and Web Crypto require `https://` or `http://localhost`.
 
@@ -17,16 +17,16 @@
 
 ### Windows
 - Ensure the Google USB Driver or your OEM's official WinUSB-compatible ADB driver is installed.
-- If local `adb.exe` (Android SDK Platform-Tools), Android Studio, or scrcpy is running, it will hold exclusive access to the USB ADB interface and WebUSB will report `DEVICE_BUSY` ("Unable to claim interface"). Run:
+- If local `adb.exe` (Android SDK Platform-Tools), Android Studio, or scrcpy is running, it may hold exclusive access to the USB ADB interface and WebUSB will report `DEVICE_BUSY` ("Unable to claim interface"). Stop any active work before running the following command. It affects every local ADB session.
   ```powershell
   adb kill-server
   ```
-  before clicking **Connect USB device** in Lyxii ADB.
+  Then select **Connect USB device** in Lyxii ADB.
 
 ### Linux
 - Add a udev rule (e.g., `/etc/udev/rules.d/51-android.rules`) granting your user or `plugdev` group access to your device vendor ID:
   ```text
-  SUBSYSTEM=="usb", ATTR{idVendor}=="<vid>", MODE="0666", GROUP="plugdev"
+  SUBSYSTEM=="usb", ATTR{idVendor}=="<vid>", MODE="0660", GROUP="plugdev"
   ```
 - Reload udev rules (`sudo udevadm control --reload-rules && sudo udevadm trigger`), stop any local `adb` daemon (`adb kill-server`), and replug the device.
 
@@ -37,14 +37,5 @@
 
 - **USB Debugging**: Enable *Developer Options → USB Debugging*.
 - **Separate RSA Key**: Your browser generates its own 2048-bit RSA keypair and never reads `~/.android/adbkey`. You must unlock your phone and approve the browser's RSA key prompt on first connection (and again in new tabs if using the default session-only key mode).
-- **OPPO / OnePlus / realme (ColorOS / OxygenOS / realme UI)**:
-  - Some devices require enabling *Disable permission monitoring* for certain package queries.
-  - ROM-protected components such as `com.oplus.olc` reject standard ADB (UID 2000) uninstall/disable calls.
-- **vivo / iQOO (OriginOS / FuntouchOS)**:
-  - Some builds require enabling *USB debugging (Security settings)*.
-  - `com.vivo.devicereg` is protected by the ROM against standard ADB (UID 2000) removal.
-- **Xiaomi / Redmi / POCO (MIUI / HyperOS)**:
-  - May require enabling *USB debugging (Security settings)* in Developer Options for APK installs and certain `pm` operations.
-- **Huawei / Honor (EMUI / HarmonyOS / MagicOS)**:
-  - Standard USB ADB works once *Allow ADB debugging in charge only mode* (optional) and *USB debugging* are enabled.
-  - Note: Local ADB server testing verified read-only queries (`getprop`, `/proc/meminfo`, `df`, `dumpsys battery`, `pm list packages`, `dumpsys package moe.shizuku.privileged.api`) on Android 12 (API 31). Interactive WebUSB authorization requires unlocking the device screen and approving the browser key prompt.
+- **OEM restrictions** vary with firmware, region, enterprise policy and profile. The package manager may deny a query or a change. Treat a refusal as a limit. Avoid weakening platform security to force a change.
+- **Test scope** covered Android 12 (API 31) read-only shell queries and interactive Chrome WebUSB sessions. The [release audit](./release-audit.md) lists the remaining tests.

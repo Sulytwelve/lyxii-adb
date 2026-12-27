@@ -2,35 +2,29 @@
 
 ADB is a privileged Android management interface. Lyxii ADB treats security and explicit user consent as primary requirements rather than afterthoughts.
 
-## Core Security Guarantees
+## Device access and privacy
 
-1. **Explicit User Consent & Read-Only Default**: WebUSB device selection requires a browser user gesture, and connecting only runs read-only inspection commands (`getprop`, `/proc/meminfo`, `df`, `dumpsys battery`, `pm list users`). No files, packages, or settings are modified automatically.
-2. **Zero Server-Side Data Collection**: Lyxii ADB is a purely static application. No device serials, RSA private keys, file contents, command outputs, or package inventories ever leave your browser. No third-party analytics, ads, remote fonts, or external runtime scripts are loaded.
-3. **Session-Only RSA Keys by Default**: Browser-generated 2048-bit ADB RSA keys live in memory by default and are cleared when the tab closes. Opt-in persistence uses local browser IndexedDB (`LyxiiADB_Credentials`). Clearing browser keys does **not** revoke USB debugging trust stored on your Android phone — to revoke phone-side trust, use *Developer Options → Revoke USB debugging authorizations*.
-4. **Transparent Confirmation & ADB Command Preview**: Irreversible or state-changing actions (deleting files, renaming, copying/moving, uninstalling/disabling/restoring packages, modifying system apps) require explicit confirmation displaying the target device, target Android user space, and exact escaped ADB command.
-5. **Shell Injection & Path Traversal Defense**:
-   - File listing, stat, upload, and download use the binary **ADB Sync** protocol rather than shell command parsing.
-   - Where ADB Sync lacks native primitives (`mkdir`, `mv`, `cp`, `rm`, `pm`, `dumpsys`), every argument is individually validated and POSIX single-quote escaped (`escapePosixArg`) with `--` option terminators.
-   - Paths are normalized to collapse `..` segments and reject NUL bytes and control characters. Destructive operations targeting `/` or storage/system roots (`/sdcard`, `/system`, `/vendor`, `/data`) are refused.
-   - Android package names and user IDs are strictly validated against allowlist patterns before constructing any command.
-6. **Untrusted Device Input Handling**: File names, package names, and shell output from connected devices are treated as untrusted text. Lyxii ADB never renders device data via raw HTML (`dangerouslySetInnerHTML` is unused) and strips BiDi override control characters before display.
-7. **Session Generation Isolation**: Every connection carries an isolated session token and `AbortController`. Disconnecting or switching devices immediately cancels in-flight operations and prevents stale callbacks from affecting a newly connected device.
-8. **No Arbitrary Remote Rules or Bypasses**: The OEM telemetry ruleset is bundled, versioned, static structured TypeScript data with no executable scripts. Lyxii ADB never implements Shizuku/Dhizuku Binder proxying, Device Owner setup, root elevation, or OEM ROM protection bypasses.
+- Check the origin and device before approving USB debugging. WebUSB requires a user gesture. Connecting performs read-only inspection. File changes, package operations and service startup are user initiated. The browser chooser and Android debugging trust are separate grants.
+- Device traffic travels over USB. The app has no server API, analytics, external fonts or third-party runtime scripts. A static host still sees ordinary resource requests. External references open other sites. A malicious browser extension, compromised host or same-origin script can access sensitive data. Use a dedicated HTTPS origin, keep browser security updates current and disable automatic script injection.
+- By default a 2048-bit ADB RSA key lives in the tab's memory. Local preferences use `localStorage`. Opting into persistence stores the unencrypted PKCS#8 key in `LyxiiADB_Credentials` in the origin's IndexedDB, shared by that browser profile. The displayed ID is a prefix of SHA-256 over the ADB public key. Do not use it to compare Android authorization prompts.
+- Switching back to session mode removes the saved copy. Clearing keys clears this tab's key and the saved record. Other tabs may already hold copies. Disconnect and close them as well. To revoke trust on the phone, use the Android developer option to revoke USB debugging authorizations. Browser USB permissions can also be removed through site settings.
+- A session generation counter, cancellation signals and a per-session transfer queue isolate device switches. Closing an interface cannot roll back a command already accepted by Android. Cancellation during installation attempts to abandon the session before commit. Check the resulting device state after an interruption.
 
-## HTTP Security Headers (`public/_headers`)
+## Input and operation boundaries
 
-Cloudflare Pages serves the following headers across `/*`:
+- The file manager starts in `/sdcard`. This is a default location, not a sandbox. ADB shell permissions determine what is accessible. Arguments are passed through POSIX escaping. Android user IDs and package names must pass validation. The UI renders untrusted data as text and rejects ambiguous file names, including separators and bidirectional override characters.
+- ADB Sync handles listings, LSTAT and file bytes. Transfers reject arbitrary linked parents, with standard shared-storage aliases allowed. Recursive downloads stop on links or special files. Protected roots cannot be renamed, moved or removed. Directory enumeration may be refused when names cannot be safely represented.
+- Deletion and package changes have confirmation dialogs. Uploads stage bytes beside the destination, recheck the destination and rename. Data files may change between checks, especially in writable shared storage. Size checks do not prove content integrity. Batch changes are not atomic. Native Save As controls replacement of a single local file.
+- Package rules use exact names and the selected Android user. The catalog is bundled, with no remotely supplied rules. Reported outcomes concern package state. App data deleted during uninstall may be unrecoverable. No Device Owner, root, Shizuku Binder proxy or OEM protection bypass is implemented.
+- Shizuku inspection targets user 0. The preferred starter must be under the installed package's directory. The legacy shared-storage script requires additional confirmation. A path or process check cannot verify the author or contents of the installed package or script.
 
-- `Content-Security-Policy`: `default-src 'self'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self'; media-src 'none'; object-src 'none'; worker-src 'self'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'none'`
-  - All JS, CSS, WOFF2 variable fonts, and Material Symbols icons are self-hosted in `dist/`.
-  - `img-src 'self' blob: data:` enables local Blob URL image previews in the File Manager while blocking remote images.
-  - `frame-ancestors 'none'` and `X-Frame-Options: DENY` prevent clickjacking.
-- `Permissions-Policy`: `usb=(self), camera=(), microphone=(), geolocation=(), accelerometer=(), gyroscope=(), magnetometer=(), payment=(), interest-cohort=()`
-  - Explicitly allows `usb=(self)` required for WebUSB while denying unused browser hardware sensors.
-- `X-Content-Type-Options: nosniff`
-- `Referrer-Policy: no-referrer`
-- `Cross-Origin-Opener-Policy: same-origin`
-- `Cross-Origin-Resource-Policy: same-origin`
+## Static hosting
+
+[public/_headers](./public/_headers) is the source of truth for Cloudflare Pages. It applies to static assets. If hosting changes, verify headers on the returned responses. The local preview test simulates the global policy only.
+
+- The CSP limits scripts, styles and fonts to the site. Style attributes support dynamic progress, theme and component layout. Images may use local Blob and data URLs. Browser network connections initiated via fetch, workers, embedding and form submissions are blocked by their respective directives. WebUSB uses a separate permission.
+- `Permissions-Policy` limits USB to this origin and denies unused sensors. Frame denial, MIME sniffing protection, referrer suppression, COOP and CORP are configured. Keep the site separate from other applications.
+- Only hashed assets receive the one-year immutable policy. HTML must revalidate. Confirm the absence of third-party injection, analytics and source maps after any hosting change. A private Git repository does not restrict public access to built assets.
 
 ## Disclaimer
 
