@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { AppSection } from './adb/types';
 import { ConnectionGate } from './components/ConnectionGate';
 import { NavigationRail } from './components/NavigationRail';
@@ -15,7 +15,7 @@ import { I18nProvider, useI18n } from './i18n';
 import { AdbProvider, useAdb } from './state/adb-context';
 import { SnackbarProvider } from './state/snackbar-context';
 import { ThemeProvider } from './state/theme';
-import { TransferProvider } from './state/transfer-context';
+import { TransferProvider, useTransfers } from './state/transfer-context';
 
 function SessionWorkspace() {
   const { client } = useAdb();
@@ -28,9 +28,20 @@ function SessionWorkspace() {
 
 function WorkspaceShell() {
   const { phase, client, selectedUserId, overview } = useAdb();
+  const { drawerOpen, activeCount, setDrawerOpen } = useTransfers();
   const { t } = useI18n();
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
   const [railExpanded, setRailExpanded] = useState(false);
+  const prevSectionRef = useRef<AppSection>(activeSection);
+
+  useEffect(() => {
+    if (prevSectionRef.current !== activeSection) {
+      prevSectionRef.current = activeSection;
+      if (drawerOpen && activeCount === 0) {
+        setDrawerOpen(false);
+      }
+    }
+  }, [activeSection, activeCount, drawerOpen, setDrawerOpen]);
 
   useEffect(() => {
     const query = matchMedia('(max-width: 760px)');

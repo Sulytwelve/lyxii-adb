@@ -9,8 +9,15 @@ import { LinearProgress } from './Progress';
 
 export function TransferDrawer() {
   const { locale, t, fmt } = useI18n();
-  const { tasks, drawerOpen, setDrawerOpen, cancelTransfer, retryTransfer, clearFinished } =
-    useTransfers();
+  const {
+    tasks,
+    drawerOpen,
+    setDrawerOpen,
+    setDrawerHovering,
+    cancelTransfer,
+    retryTransfer,
+    clearFinished,
+  } = useTransfers();
 
   const drawer = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -39,7 +46,15 @@ export function TransferDrawer() {
   );
 
   return (
-    <aside ref={drawer} tabIndex={-1} className="transfer-drawer" aria-label={t.transfers.title} data-testid="transfer-drawer">
+    <aside
+      ref={drawer}
+      tabIndex={-1}
+      className="transfer-drawer"
+      aria-label={t.transfers.title}
+      data-testid="transfer-drawer"
+      onMouseEnter={() => setDrawerHovering(true)}
+      onMouseLeave={() => setDrawerHovering(false)}
+    >
       <div className="transfer-drawer__header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
           <Icon name="swap_vert" size={22} />

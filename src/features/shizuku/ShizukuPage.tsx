@@ -161,8 +161,8 @@ export function ShizukuPage() {
                 <Icon name="bolt" size={38} filled={isRunning} />
               </ShapeEmblem>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <div className="shizuku-hero__info">
+                <div className="shizuku-hero__title-row">
                   <h2 className="md-display-sm" style={{ color: 'inherit' }}>
                     Shizuku
                   </h2>
@@ -187,17 +187,30 @@ export function ShizukuPage() {
                     {serviceStatusLabel}
                   </span>
                 </div>
-                <div className="mono md-body-small" style={{ color: 'inherit', opacity: 0.85 }}>
-                  {inspection.packageName} · User 0
-                  {inspection.versionName
-                    ? ` · v${inspection.versionName}${inspection.versionCode ? ` (${inspection.versionCode})` : ''}`
-                    : ''}
+                {inspection.versionName || inspection.versionCode ? (
+                  <div className="shizuku-hero__version-row" data-testid="shizuku-version-row">
+                    {inspection.versionName ? (
+                      <span
+                        className={`shizuku-hero__version-pill mono ${isRunning ? 'shizuku-hero__version-pill--running' : ''}`}
+                        data-testid="shizuku-version"
+                      >
+                        v{inspection.versionName}
+                      </span>
+                    ) : null}
+                    {inspection.versionCode ? (
+                      <span className="shizuku-hero__version-code mono">
+                        Build {inspection.versionCode}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+                <div className="shizuku-hero__meta mono md-body-small" data-testid="shizuku-package">
+                  <span>{inspection.packageName}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>User 0</span>
                 </div>
                 {inspection.apkPath ? (
-                  <div
-                    className="mono md-label-small"
-                    style={{ color: 'inherit', opacity: 0.72, overflowWrap: 'anywhere' }}
-                  >
+                  <div className="shizuku-hero__path mono md-label-small">
                     {inspection.apkPath}
                   </div>
                 ) : null}

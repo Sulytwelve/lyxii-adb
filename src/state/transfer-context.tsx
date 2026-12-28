@@ -41,6 +41,7 @@ interface TransferContextValue {
   activeCount: number;
   drawerOpen: boolean;
   setDrawerOpen: (open: boolean) => void;
+  setDrawerHovering: (hovering: boolean) => void;
   toggleDrawer: () => void;
   runTransfer: (input: StartTransferInput) => Promise<boolean>;
   cancelTransfer: (taskId: string) => void;
@@ -48,18 +49,24 @@ interface TransferContextValue {
   clearFinished: () => void;
 }
 
+const AUTO_CLOSE_DELAY_MS = 2200;
+
 const TransferContext = createContext<TransferContextValue | null>(null);
 
 export function TransferProvider({ children }: { children: ReactNode }) {
   const { client } = useAdb();
   const [tasks, setTasks] = useState<TransferTask[]>([]);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerOpen, setDrawerOpenState] = useState(false);
+  const [drawerHovering, setDrawerHovering] = useState(false);
+  const [pendingAutoClose, setPendingAutoClose] = useState(false);
 
   const controllersRef = useRef(new Map<string, AbortController>());
   const retryInputsRef = useRef(new Map<string, StartTransferInput>());
   const speedStateRef = useRef(
     new Map<string, { lastTime: number; lastBytes: number; emaSpeed: number }>(),
   );
+  const autoCloseEligibleRef = useRef(false);
+  const batchHadFailureRef = useRef(false);
   const activeSessionId = client?.transportInfo.sessionId ?? null;
 
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
@@ -185,6 +192,9 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         const normalized = normalizeAdbError(err);
         const isCancelled = normalized.code === 'ABORTED' || controller.signal.aborted;
+        if (!isCancelled) {
+          batchHadFailureRef.current = true;
+        }
         setTasks((current) =>
           current.map((t) =>
             t.id === taskId
@@ -204,6 +214,14 @@ export function TransferProvider({ children }: { children: ReactNode }) {
         release();
         controllersRef.current.delete(taskId);
         speedStateRef.current.delete(taskId);
+        if (
+          mounted.current &&
+          controllersRef.current.size === 0 &&
+          autoCloseEligibleRef.current &&
+          !batchHadFailureRef.current
+        ) {
+          setPendingAutoClose(true);
+        }
       }
     },
     [activeSessionId],
@@ -236,9 +254,14 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       if (input.retryable) {
         retryInputsRef.current.set(id, input);
       }
+      if (controllersRef.current.size === 0) {
+        batchHadFailureRef.current = false;
+      }
+      autoCloseEligibleRef.current = true;
+      setPendingAutoClose(false);
       setTasks((prev) => [initialTask, ...prev.filter((task, index) =>
         index < 29 || task.status === 'running' || task.status === 'queued')]);
-      setDrawerOpen(true);
+      setDrawerOpenState(true);
 
       return executeTask(id, activeSessionId, input);
     },
@@ -264,6 +287,12 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       if (!existing || existing.sessionId !== activeSessionId) {
         return;
       }
+      if (controllersRef.current.size === 0) {
+        batchHadFailureRef.current = false;
+      }
+      autoCloseEligibleRef.current = true;
+      setPendingAutoClose(false);
+      setDrawerOpenState(true);
       setTasks((prev) =>
         prev.map((t) =>
           t.id === taskId
@@ -290,8 +319,24 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     setTasks(prev => prev.filter(t => t.status === 'running' || t.status === 'queued'));
   }, []);
 
+  const setDrawerOpen = useCallback((open: boolean) => {
+    autoCloseEligibleRef.current = false;
+    setPendingAutoClose(false);
+    if (!open) {
+      setDrawerHovering(false);
+    }
+    setDrawerOpenState(open);
+  }, []);
+
   const toggleDrawer = useCallback(() => {
-    setDrawerOpen((prev) => !prev);
+    autoCloseEligibleRef.current = false;
+    setPendingAutoClose(false);
+    setDrawerOpenState((prev) => {
+      if (prev) {
+        setDrawerHovering(false);
+      }
+      return !prev;
+    });
   }, []);
 
   const activeCount = useMemo(
@@ -299,12 +344,26 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     [tasks],
   );
 
+  useEffect(() => {
+    if (!drawerOpen || !pendingAutoClose || activeCount > 0 || drawerHovering) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      autoCloseEligibleRef.current = false;
+      setPendingAutoClose(false);
+      setDrawerHovering(false);
+      setDrawerOpenState(false);
+    }, AUTO_CLOSE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [drawerOpen, pendingAutoClose, activeCount, drawerHovering]);
+
   const value = useMemo(
     () => ({
       tasks,
       activeCount,
       drawerOpen,
       setDrawerOpen,
+      setDrawerHovering,
       toggleDrawer,
       runTransfer,
       cancelTransfer,
@@ -315,6 +374,8 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       tasks,
       activeCount,
       drawerOpen,
+      setDrawerOpen,
+      setDrawerHovering,
       toggleDrawer,
       runTransfer,
       cancelTransfer,

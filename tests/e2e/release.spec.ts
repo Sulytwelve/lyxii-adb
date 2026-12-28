@@ -213,3 +213,34 @@ test('landscape file actions stay reachable while scrolling the whole pane', asy
   const last = (await pane.locator('.fm-row').last().boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual((await dock.boundingBox())!.y + 1);
 });
+
+test('transfer drawer auto-collapses after completion and never floats across pages', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await page.goto('/');
+  await page.getByTestId('connect-mock-btn').click();
+  await page.getByTestId('overview-drop-zone').waitFor();
+
+  // Navigate to Files and upload a small file
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Files' }).click();
+  await expect(page.getByTestId('file-manager-page')).toBeVisible();
+  const input = page.getByTestId('file-manager-page').locator('input[type=file]').first();
+  await input.setInputFiles({ name: 'auto-collapse.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') });
+  await expect(page.getByTestId('transfer-drawer')).toBeVisible();
+  await expect(page.getByTestId('transfer-drawer')).toContainText('Completed');
+
+  // Switching pages after completion immediately collapses the drawer
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Shizuku' }).click();
+  await expect(page.getByTestId('shizuku-page')).toBeVisible();
+  await expect(page.getByTestId('transfer-drawer')).toBeHidden();
+
+  // Verify Shizuku version pill is separated onto its own row above package name
+  const versionBox = (await page.getByTestId('shizuku-version').boundingBox())!;
+  const pkgBox = (await page.getByTestId('shizuku-package').boundingBox())!;
+  expect(versionBox.y + versionBox.height).toBeLessThanOrEqual(pkgBox.y + 1);
+
+  // Staying on the same page: drawer auto-collapses after completion delay
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Files' }).click();
+  await input.setInputFiles({ name: 'auto-collapse-2.txt', mimeType: 'text/plain', buffer: Buffer.from('ok2') });
+  await expect(page.getByTestId('transfer-drawer')).toBeVisible();
+  await expect(page.getByTestId('transfer-drawer')).toBeHidden({ timeout: 5000 });
+});
