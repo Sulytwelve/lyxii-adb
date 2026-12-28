@@ -188,6 +188,8 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
         <p>{t.app.keyNotice}</p>
         <a href={locale === 'zh-CN' ? 'https://lyxii.dev/zh/' : 'https://lyxii.dev/'}
           target="_blank" rel="noopener noreferrer">sulytwelve · Lyxii ↗</a>
+        <a href="https://github.com/sulytwelve/lyxii-adb"
+          target="_blank" rel="noopener noreferrer">GitHub · sulytwelve/lyxii-adb ↗</a>
         <a href="/notices.txt" target="_blank" rel="noopener noreferrer">{t.app.notices} ↗</a>
       </Dialog>
     </header>

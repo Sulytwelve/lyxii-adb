@@ -86,6 +86,11 @@ test('compact options work in both languages at tablet and landscape sizes', asy
     await expect(dialog).toBeInViewport({ ratio: 1 });
     await expect(dialog.getByRole('link').first()).toHaveAttribute('href',
       width === 768 ? 'https://lyxii.dev/zh/' : 'https://lyxii.dev/');
+    await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute(
+      'href',
+      'https://github.com/sulytwelve/lyxii-adb',
+    );
+    await expect(dialog.getByRole('link', { name: /GitHub/ })).toHaveAttribute('target', '_blank');
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
   }
