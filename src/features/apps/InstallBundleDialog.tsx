@@ -9,6 +9,7 @@ import {
 } from '../../adb/archive/bundle-analyzer';
 import { normalizeAdbError } from '../../adb/errors';
 import {
+  canTransferBundleObbs,
   installPackageBundle,
   parseInstallFailure,
   previewBundleInstallCommands,
@@ -86,16 +87,19 @@ export function InstallBundleDialog({
   const abortRef = useRef<AbortController | null>(null);
   const analyzeSeqRef = useRef(0);
   const conflictRef = useRef<PendingObbConflict | null>(null);
-  conflictRef.current = pendingObbConflict;
+
+  const cancelInstall = useCallback(() => {
+    abortRef.current?.abort();
+    const conflict = conflictRef.current;
+    conflictRef.current = null;
+    conflict?.resolve({ action: 'cancel', applyToAll: false });
+  }, []);
 
   const resetAll = useCallback(() => {
     analyzeSeqRef.current += 1;
-    abortRef.current?.abort();
+    cancelInstall();
     abortRef.current = null;
-    if (conflictRef.current) {
-      conflictRef.current.resolve({ action: 'cancel', applyToAll: true });
-      setPendingObbConflict(null);
-    }
+    setPendingObbConflict(null);
     setAnalyzing(false);
     setAnalyzeError(null);
     setBundle(null);
@@ -111,7 +115,7 @@ export function InstallBundleDialog({
     setPartialResult(null);
     setObbApplyAll(false);
     setDragOver(false);
-  }, []);
+  }, [cancelInstall]);
 
   useEffect(() => {
     if (!open) {
@@ -119,16 +123,16 @@ export function InstallBundleDialog({
       return;
     }
     const unsub = client.onDisconnect(() => {
-      abortRef.current?.abort();
-      if (conflictRef.current) {
-        conflictRef.current.resolve({ action: 'cancel', applyToAll: true });
-        setPendingObbConflict(null);
-      }
+      cancelInstall();
+      setPendingObbConflict(null);
     });
     return () => {
       unsub();
+      analyzeSeqRef.current += 1;
+      cancelInstall();
+      abortRef.current = null;
     };
-  }, [open, client, resetAll]);
+  }, [open, client, resetAll, cancelInstall]);
 
   const handleAnalyzeFiles = useCallback(
     async (files: File[]) => {
@@ -193,6 +197,7 @@ export function InstallBundleDialog({
     () => (bundle ? bundle.obbs.reduce((sum, o) => sum + o.sizeBytes, 0) : 0),
     [bundle],
   );
+  const obbAvailable = bundle !== null && canTransferBundleObbs(bundle, userId);
 
   const commandPreviewText = useMemo(() => {
     if (!bundle || selectedSplits.length === 0) return '';
@@ -200,7 +205,7 @@ export function InstallBundleDialog({
       userId,
       selectedSplits,
       obbs: bundle.obbs,
-      installObbs: installObbs && bundle.obbs.length > 0,
+      installObbs: installObbs && obbAvailable,
       replaceExisting,
       allowDowngrade,
       allowTestPackages,
@@ -211,6 +216,7 @@ export function InstallBundleDialog({
     selectedSplits,
     userId,
     installObbs,
+    obbAvailable,
     replaceExisting,
     allowDowngrade,
     allowTestPackages,
@@ -220,15 +226,22 @@ export function InstallBundleDialog({
   const resolveObbConflict = useCallback(
     (info: { fileName: string; targetPath: string; remainingCount: number }) =>
       new Promise<ObbConflictDecision>((resolve) => {
+        if (!abortRef.current || abortRef.current.signal.aborted) {
+          resolve({ action: 'cancel', applyToAll: false });
+          return;
+        }
+        const conflict = { ...info, resolve };
+        conflictRef.current = conflict;
         setObbApplyAll(false);
-        setPendingObbConflict({ ...info, resolve });
+        setPendingObbConflict(conflict);
       }),
     [],
   );
 
   const respondObbConflict = (action: ObbConflictAction) => {
-    if (!pendingObbConflict) return;
-    const current = pendingObbConflict;
+    const current = conflictRef.current;
+    if (!current) return;
+    conflictRef.current = null;
     setPendingObbConflict(null);
     current.resolve({ action, applyToAll: obbApplyAll });
   };
@@ -321,7 +334,7 @@ export function InstallBundleDialog({
   };
 
   const handleStartInstall = async () => {
-    if (!bundle || installing || selectedSplits.length === 0 || bundle.hasBlockingError) return;
+    if (!bundle || abortRef.current || selectedSplits.length === 0 || bundle.hasBlockingError) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setInstalling(true);
@@ -337,11 +350,12 @@ export function InstallBundleDialog({
         allowDowngrade,
         allowTestPackages,
         bypassLowTargetSdkBlock: bypassLowTargetSdk,
-        installObbs: installObbs && bundle.obbs.length > 0,
+        installObbs: installObbs && obbAvailable,
         resolveObbConflict,
         signal: controller.signal,
         onProgress: setProgress,
       });
+      if (abortRef.current !== controller) return;
 
       onInstalled();
 
@@ -361,6 +375,7 @@ export function InstallBundleDialog({
         setPartialResult(result);
       }
     } catch (err) {
+      if (abortRef.current !== controller) return;
       const norm = normalizeAdbError(err);
       if (norm.code === 'ABORTED') {
         setInstallFailure({ code: 'ABORTED', rawCode: null, rawOutput: norm.message });
@@ -368,24 +383,28 @@ export function InstallBundleDialog({
         setInstallFailure(parseInstallFailure(norm.detail || norm.message));
       }
     } finally {
-      setInstalling(false);
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        setInstalling(false);
+        abortRef.current = null;
+      }
     }
   };
 
   const handleRetryObbsOnly = async () => {
-    if (!bundle || installing || bundle.obbs.length === 0) return;
+    if (!bundle || !partialResult || abortRef.current || !obbAvailable) return;
     const controller = new AbortController();
     abortRef.current = controller;
     setInstalling(true);
     setProgress(null);
 
     try {
-      const obbSummary = await transferBundleObbs(client, bundle.obbs, {
+      const obbSummary = await transferBundleObbs(client, bundle, {
+        userId,
         resolveConflict: resolveObbConflict,
         signal: controller.signal,
         onProgress: setProgress,
       });
+      if (abortRef.current !== controller) return;
       const obbClean = !obbSummary.cancelled && !obbSummary.errorMessage && obbSummary.skipped === 0;
       if (obbClean) {
         showSnackbar(fmt(t.apps.installSuccessWithObb, { written: obbSummary.written }));
@@ -396,8 +415,10 @@ export function InstallBundleDialog({
         );
       }
     } finally {
-      setInstalling(false);
-      abortRef.current = null;
+      if (abortRef.current === controller) {
+        setInstalling(false);
+        abortRef.current = null;
+      }
     }
   };
 
@@ -455,7 +476,8 @@ export function InstallBundleDialog({
               disabled={installing && progress?.stage === 'committing'}
               onClick={() => {
                 if (installing) {
-                  abortRef.current?.abort();
+                  cancelInstall();
+                  setPendingObbConflict(null);
                 } else {
                   onClose();
                 }
@@ -463,7 +485,7 @@ export function InstallBundleDialog({
             >
               {partialResult ? t.common.close : t.common.cancel}
             </Button>
-            {partialResult && bundle && bundle.obbs.length > 0 ? (
+            {partialResult && obbAvailable ? (
               <Button
                 variant="filled"
                 icon="refresh"
@@ -712,13 +734,18 @@ export function InstallBundleDialog({
                 <label className="install-checkbox-row">
                   <input
                     type="checkbox"
-                    checked={installObbs}
-                    disabled={installing}
+                    checked={installObbs && obbAvailable}
+                    disabled={installing || !obbAvailable}
                     onChange={(e) => setInstallObbs(e.target.checked)}
                     data-testid="install-obb-toggle"
                   />
                   <span>{t.apps.installObbToggleLabel}</span>
                 </label>
+                {!obbAvailable ? (
+                  <p className="md-body-small" role="status">
+                    {userId !== 0 ? t.apps.installObbUserUnsupported : t.apps.installObbIdentityUnverified}
+                  </p>
+                ) : null}
                 <div className="m3-group-list">
                   {bundle.obbs.map((obb) => (
                     <div key={obb.id} className="m3-group-item" style={{ padding: '10px 14px' }}>

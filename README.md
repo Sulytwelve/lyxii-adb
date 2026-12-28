@@ -2,7 +2,7 @@
 
 **简体中文** · [English](./README.en.md)
 
-Lyxii ADB 是 [sulytwelve · Lyxii](https://lyxii.dev/zh/) 开发的浏览器端 Android USB 管理工具。项目使用 TypeScript、Tango ADB 和 Material 3 Expressive，计划发布在 `https://adb.lyxii.dev/`。目前处于发布前验证阶段。
+Lyxii ADB 是 [sulytwelve · Lyxii](https://lyxii.dev/zh/) 开发的浏览器端 Android USB 管理工具。项目使用 TypeScript、Tango ADB 和 Material 3 Expressive，已上线 [adb.lyxii.dev](https://adb.lyxii.dev/)。
 
 连接时请核对站点来源和设备。页面和字体来自静态站点，设备通信只在浏览器与手机之间进行。应用没有后端、账户、遥测、远程脚本或本地桥接程序。静态托管商仍会处理网页请求。点击外部资料会访问对应网站。
 

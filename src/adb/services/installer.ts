@@ -13,7 +13,7 @@ import {
   validateEntryName,
 } from '../shell-escape';
 import type { DeviceClient, DeviceOverview } from '../types';
-import { blobToReadableStream, ensureDeviceDirectory } from './files';
+import { blobToReadableStream, checkDirectory, ensureDeviceDirectory } from './files';
 
 export type ObbConflictAction = 'overwrite' | 'skip' | 'cancel';
 
@@ -67,6 +67,15 @@ export interface BundleInstallResult {
   installedSplits: number;
   commitOutput: string;
   obbSummary: ObbTransferSummary;
+}
+
+export function canTransferBundleObbs(bundle: AnalyzedPackageBundle, userId: number): boolean {
+  // ADB Sync sees system-user shared storage. Container metadata alone cannot authorize that write.
+  return userId === 0 &&
+    !bundle.hasBlockingError &&
+    bundle.obbs.length > 0 &&
+    bundle.splits.some((split) => split.role === 'base' && split.manifest?.packageName === bundle.packageName) &&
+    bundle.obbs.every((obb) => obb.packageName === bundle.packageName);
 }
 
 export type InstallFailureReasonCode =
@@ -347,15 +356,17 @@ function createCountingStream(
  */
 export async function transferBundleObbs(
   client: DeviceClient,
-  obbs: readonly AnalyzedObbEntry[],
+  bundle: AnalyzedPackageBundle,
   options: {
+    userId: number;
     resolveConflict?: ObbConflictResolver;
     signal?: AbortSignal;
     baseTransferredBytes?: number;
     totalBytesOverride?: number;
     onProgress?: (progress: BundleInstallProgress) => void;
-  } = {},
+  },
 ): Promise<ObbTransferSummary> {
+  const { obbs } = bundle;
   const total = obbs.length;
   if (total === 0) {
     return { attempted: false, total: 0, written: 0, skipped: 0, cancelled: false };
@@ -372,6 +383,10 @@ export async function transferBundleObbs(
   let currentFileName = obbs[0]?.fileName ?? '';
 
   try {
+    if (!canTransferBundleObbs(bundle, options.userId)) {
+      throw new AdbAppError('INVALID_ARGUMENT', 'OBB transfer requires Android user 0 and a verified base APK package.');
+    }
+
     for (let i = 0; i < obbs.length; i += 1) {
       const obb = obbs[i]!;
       currentFileName = obb.fileName;
@@ -391,6 +406,15 @@ export async function transferBundleObbs(
       }
       const obbDir = `/sdcard/Android/obb/${pkg}`;
       const targetPath = joinDevicePath(obbDir, obb.fileName);
+
+      options.onProgress?.({
+        stage: 'transferring_obb',
+        currentIndex: i,
+        totalItems: total,
+        currentName: obb.fileName,
+        transferredBytes,
+        totalBytes,
+      });
 
       await ensureDeviceDirectory(client, obbDir, options.signal);
 
@@ -412,6 +436,7 @@ export async function transferBundleObbs(
             targetPath,
             remainingCount: obbs.length - i,
           });
+          options.signal?.throwIfAborted();
           action = decision.action;
           if (decision.applyToAll && (decision.action === 'overwrite' || decision.action === 'skip')) {
             stickyAction = decision.action;
@@ -449,14 +474,6 @@ export async function transferBundleObbs(
       }
 
       const tempPath = joinDevicePath(obbDir, `.lyxii-obb-${crypto.randomUUID()}.part`);
-      options.onProgress?.({
-        stage: 'transferring_obb',
-        currentIndex: i,
-        totalItems: total,
-        currentName: obb.fileName,
-        transferredBytes,
-        totalBytes,
-      });
 
       try {
         const entryStream = await obb.zipReader.openEntryStream(obb.zipEntry, {
@@ -487,11 +504,18 @@ export async function transferBundleObbs(
           signal: options.signal,
         });
 
+        await checkDirectory(client, obbDir, false, options.signal);
         const staged = await client.stat(tempPath);
         if (staged?.type !== 'file' || staged.size !== obb.sizeBytes) {
           throw new AdbAppError('COMMAND_FAILED', `Incomplete OBB transfer for ${obb.fileName}.`);
         }
 
+        const destination = await client.stat(targetPath);
+        if (destination && (!overwrite || destination.type !== 'file' ||
+            destination.size !== existing?.size || destination.mtime !== existing.mtime)) {
+          throw new AdbAppError('ALREADY_EXISTS', `OBB destination changed during transfer: ${obb.fileName}.`);
+        }
+        options.signal?.throwIfAborted();
         const mvRes = await client.exec(['mv', overwrite ? '-f' : '-n', '--', tempPath, targetPath]);
         if (mvRes.exitCode || mvRes.stderr.trim()) {
           throw new AdbAppError(
@@ -500,12 +524,13 @@ export async function transferBundleObbs(
           );
         }
         const finalStat = await client.stat(targetPath);
-        if (!finalStat || finalStat.size !== obb.sizeBytes) {
+        if (await client.stat(tempPath) || finalStat?.type !== 'file' || finalStat.size !== obb.sizeBytes) {
           throw new AdbAppError('COMMAND_FAILED', `Could not verify written OBB ${obb.fileName}.`);
         }
       } catch (err) {
         if (!client.isDisconnected) {
           try {
+            await checkDirectory(client, obbDir);
             if ((await client.stat(tempPath))?.type === 'file') {
               await client.exec(['rm', '-f', '--', tempPath]);
             }
@@ -547,11 +572,14 @@ export async function installPackageBundle(
   options: BundleInstallOptions,
 ): Promise<BundleInstallResult> {
   const selectedSplits = bundle.splits.filter((s) => options.selectedSplitIds.has(s.id));
-  if (selectedSplits.length === 0) {
-    throw new AdbAppError('INVALID_ARGUMENT', 'Select at least one APK split to install.');
+  if (bundle.hasBlockingError || !selectedSplits.some((split) => split.role === 'base')) {
+    throw new AdbAppError('INVALID_ARGUMENT', 'Installation requires a valid bundle with its base APK selected.');
   }
 
   const installObbs = Boolean(options.installObbs && bundle.obbs.length > 0);
+  if (installObbs && !canTransferBundleObbs(bundle, options.userId)) {
+    throw new AdbAppError('INVALID_ARGUMENT', 'OBB transfer requires Android user 0 and a verified base APK package.');
+  }
   const totalApkBytes = selectedSplits.reduce((sum, s) => sum + s.sizeBytes, 0);
   const totalObbBytes = installObbs ? bundle.obbs.reduce((sum, o) => sum + o.sizeBytes, 0) : 0;
   const grandTotalBytes = totalApkBytes + totalObbBytes;
@@ -676,7 +704,8 @@ export async function installPackageBundle(
 
   // APK session is committed! Now handle optional OBB transfer with distinct partial-success outcome.
   const obbSummary = installObbs
-    ? await transferBundleObbs(client, bundle.obbs, {
+    ? await transferBundleObbs(client, bundle, {
+        userId: options.userId,
         resolveConflict: options.resolveObbConflict,
         signal: options.signal,
         baseTransferredBytes: totalApkBytes,

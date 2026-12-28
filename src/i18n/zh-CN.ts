@@ -364,6 +364,8 @@ export const zhCN = {
     installReasonUnknown: '无法自动归类，默认不勾选',
     installObbSectionTitle: '包含 XAPK OBB 数据文件（{count} 个，共 {size}）',
     installObbToggleLabel: '安装成功后自动流式推送 OBB 到 /sdcard/Android/obb/',
+    installObbUserUnsupported: 'OBB 仅支持推送到 Android 用户 0。仍可为当前用户安装 APK。',
+    installObbIdentityUnverified: '推送 OBB 前，需从基础 APK 的清单中核实包名。',
     installObbConflictTitle: '检测到同名 OBB 文件',
     installObbConflictDesc: '设备上已存在同名 OBB 文件。为避免应用无法识别重命名后的 OBB，仅提供覆盖、跳过或取消：',
     installObbConflictOverwrite: '覆盖现有 OBB',

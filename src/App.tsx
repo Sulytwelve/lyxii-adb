@@ -75,7 +75,7 @@ function WorkspaceShell() {
             ) : activeSection === 'overview' ? (
               <OverviewPage onNavigate={setActiveSection} />
             ) : activeSection === 'details' ? (
-              <DeviceDetailsPage key={client.transportInfo.sessionId} onNavigate={setActiveSection} />
+              <DeviceDetailsPage key={selectedUserId} onNavigate={setActiveSection} />
             ) : activeSection === 'files' ? (
               <FileManagerPage />
             ) : !overview ? (

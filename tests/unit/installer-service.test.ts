@@ -6,6 +6,7 @@ import {
   parseInstallFailure,
   parseWmDensityOutput,
   previewBundleInstallCommands,
+  transferBundleObbs,
 } from '../../src/adb/services/installer';
 import { buildSyntheticApkBytes, buildZipBytes, makeFile } from './helpers/apk-fixtures';
 
@@ -46,6 +47,83 @@ function makeXapkWithObb() {
 }
 
 describe('Bundle installer & OBB transfer service', () => {
+  it.each(['secondary user', 'unverified package'])('blocks OBB writes for a %s, including retries', async (reason) => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const userId = reason === 'secondary user' ? 10 : 0;
+    if (reason === 'unverified package') {
+      bundle.splits.find((split) => split.role === 'base')!.manifest = null;
+    }
+    const exec = vi.spyOn(client, 'exec');
+    const write = vi.spyOn(client, 'writeFileStream');
+    const selectedSplitIds = new Set(bundle.splits.filter((split) => split.selectedByDefault).map((split) => split.id));
+
+    await expect(installPackageBundle(client, bundle, { userId, selectedSplitIds, installObbs: true }))
+      .rejects.toThrow(/verified base APK package/);
+    await expect(transferBundleObbs(client, bundle, { userId }))
+      .resolves.toMatchObject({ written: 0, errorMessage: expect.stringContaining('verified base APK') });
+    expect(exec).not.toHaveBeenCalled();
+
+    await expect(installPackageBundle(client, bundle, { userId, selectedSplitIds }))
+      .resolves.toMatchObject({ apkCommitted: true, obbSummary: { attempted: false } });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('does not report success when a same-size OBB arrives and no-clobber leaves the staged file', async () => {
+    const client = new MockDeviceClient();
+    const { file, obbBytes } = makeXapkWithObb();
+    const bundle = await analyzePackageFiles([file], PROFILE);
+    const target = bundle.obbs[0]!.deviceTargetPath;
+    const otherBytes = new Uint8Array(obbBytes.length).fill(9);
+    const exec = client.exec.bind(client);
+    let stagedPath: string | undefined;
+    vi.spyOn(client, 'exec').mockImplementation(async (argv) => {
+      if (argv[0] !== 'mv') return exec(argv);
+      stagedPath = argv[argv.length - 2];
+      await client.writeFileStream({
+        filename: target,
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue(otherBytes);
+            controller.close();
+          },
+        }),
+      });
+      return { stdout: '', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: '' };
+    });
+
+    await expect(transferBundleObbs(client, bundle, { userId: 0 })).resolves.toMatchObject({
+      written: 0,
+      failedFile: bundle.obbs[0]!.fileName,
+    });
+    expect(stagedPath).toBeDefined();
+    expect(await client.stat(stagedPath!)).toBeNull();
+    expect(await client.stat(target)).toMatchObject({ size: otherBytes.length });
+  });
+
+  it('cleans the staged OBB when cancelled during final verification', async () => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const controller = new AbortController();
+    const stat = client.stat.bind(client);
+    const exec = vi.spyOn(client, 'exec');
+    let stagedPath: string | undefined;
+    vi.spyOn(client, 'stat').mockImplementation(async (path) => {
+      const entry = await stat(path);
+      if (entry?.type === 'file' && path.endsWith('.part')) {
+        stagedPath = path;
+        controller.abort();
+      }
+      return entry;
+    });
+
+    await expect(transferBundleObbs(client, bundle, { userId: 0, signal: controller.signal }))
+      .resolves.toMatchObject({ written: 0, cancelled: true });
+    expect(stagedPath).toBeDefined();
+    expect(await stat(stagedPath!)).toBeNull();
+    expect(exec.mock.calls.some(([argv]) => argv[0] === 'mv')).toBe(false);
+  });
+
   it('streams only compatible splits and writes XAPK OBB cleanly', async () => {
     const client = new MockDeviceClient();
     const { file, obbBytes } = makeXapkWithObb();

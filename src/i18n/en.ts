@@ -367,6 +367,8 @@ export const en: TranslationSchema = {
     installReasonUnknown: 'Unclassified split (unchecked)',
     installObbSectionTitle: 'Bundled XAPK OBB assets ({count}, {size})',
     installObbToggleLabel: 'Stream OBB files to /sdcard/Android/obb/ after install commits',
+    installObbUserUnsupported: 'OBB transfer is available for Android user 0 only. You can still install the APKs for this user.',
+    installObbIdentityUnverified: 'OBB transfer requires a verified package name from the base APK manifest.',
     installObbConflictTitle: 'Existing OBB file conflict',
     installObbConflictDesc: 'An OBB file with the same name already exists on the device. Renaming OBB files breaks app loading, so choose overwrite, skip, or cancel:',
     installObbConflictOverwrite: 'Overwrite existing OBB',

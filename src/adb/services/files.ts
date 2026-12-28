@@ -224,7 +224,7 @@ export async function listDirectory(client: DeviceClient, dirPath: string): Prom
 
 // stat() uses Sync LSTAT. Allow the standard shared-storage aliases, but
 // never descend through an arbitrary symlink for a write or recursive read.
-async function checkDirectory(client: DeviceClient, path: string, create = false, signal?: AbortSignal) {
+export async function checkDirectory(client: DeviceClient, path: string, create = false, signal?: AbortSignal) {
   const dir = normalizeDevicePath(path);
   if (dir.split('/').length > 130) throw new AdbAppError('INVALID_PATH', 'Directory nesting limit exceeded.');
   if (dir === '/' || dir === '/sdcard' || dir === '/storage/self/primary') return;
