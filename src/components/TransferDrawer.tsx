@@ -28,7 +28,11 @@ export function TransferDrawer() {
         setDrawerOpen(false);
       }
     };
-    drawer.current?.focus({ preventScroll: true });
+    // Only move keyboard focus when explicitly opened from a focused control.
+    if (previous instanceof HTMLButtonElement && previous.matches(':focus-visible:is(.top-app-bar__mobile-transfer, .nav-rail__footer button)')) {
+      drawer.current?.querySelector<HTMLButtonElement>('.transfer-drawer__header .md-icon-btn')
+        ?.focus({ preventScroll: true });
+    }
     document.addEventListener('keydown', handleKey);
     return () => {
       document.removeEventListener('keydown', handleKey);
@@ -48,7 +52,6 @@ export function TransferDrawer() {
   return (
     <aside
       ref={drawer}
-      tabIndex={-1}
       className="transfer-drawer"
       aria-label={t.transfers.title}
       data-testid="transfer-drawer"
