@@ -20,6 +20,29 @@ for (const credit of ['BSD 2-Clause', 'Apache License', 'SIL OPEN FONT LICENSE',
 }
 
 await withBuild(async (browser, url) => {
+  const staticPage = await browser.newPage({ javaScriptEnabled: false });
+  await staticPage.goto(url);
+  const defaultTitle = await staticPage.title();
+  assert.match(defaultTitle, /Web ADB 在线安卓设备管理工具/);
+  assert.match(await staticPage.locator('h1').innerText(), /网页 ADB/);
+  assert.equal(await staticPage.locator('link[rel="canonical"]').getAttribute('href'), 'https://adb.lyxii.dev/');
+  const summary = await staticPage.locator('meta[name="description"]').getAttribute('content');
+  assert.match(summary, /安装 APK/);
+  assert.match(await staticPage.locator('meta[property="og:description"]').getAttribute('content'), /WebUSB/);
+  assert.equal(await staticPage.locator('meta[name="robots"]').getAttribute('content'), 'index, follow');
+  const imageUrl = await staticPage.locator('meta[property="og:image"]').getAttribute('content');
+  assert.equal(imageUrl, 'https://adb.lyxii.dev/og-cover.png');
+  assert.equal(await staticPage.locator('meta[name="twitter:image"]').getAttribute('content'), imageUrl);
+  assert.equal(await staticPage.locator('meta[name="twitter:card"]').getAttribute('content'), 'summary_large_image');
+  const image = await staticPage.request.get(url + new URL(imageUrl).pathname);
+  assert.equal(image.status(), 200);
+  assert.match(image.headers()['content-type'], /image\/png/);
+  const png = await image.body();
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+  assert.equal(await staticPage.locator('meta[property="og:title"]').getAttribute('content'), defaultTitle);
+  await staticPage.close();
+  console.log('PASS static title, H1, description and sharing metadata without JavaScript');
   for (const [width, height, locale, colorScheme, deviceScaleFactor] of [
     [1440, 900, 'zh-CN', 'light', 1],
     [1152, 640, 'en-US', 'light', 1],
@@ -48,6 +71,9 @@ await withBuild(async (browser, url) => {
     assert.match(response.headers()['content-security-policy'], /connect-src 'none'/);
     assert.match(response.headers()['permissions-policy'], /usb=\(self\)/);
     await page.getByTestId('connection-gate').waitFor();
+    assert.match(await page.locator('h1').innerText(), locale === 'zh-CN' ? /网页 ADB/ : /Web ADB/);
+    assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), await page.title());
+    assert.equal(await page.locator('meta[property="og:locale"]').getAttribute('content'), locale.replace('-', '_'));
     assert.equal(await page.getByTestId('connect-mock-btn').count(), 0);
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(600);

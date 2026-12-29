@@ -338,6 +338,10 @@
 .about-brand ~ p { margin: 0; }
 
 /* Connection Hero & Overview Hero layout primitives */
+.conn-hero__title {
+  text-wrap: balance;
+}
+
 .conn-hero__layout {
   display: flex;
   align-items: center;

@@ -51,12 +51,14 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
     <header className="top-app-bar">
       <div className="top-app-bar__row">
         <div className="top-app-bar__left">
-          <h1 className="top-app-bar__title">
-            {client ? <>
+          {client ? (
+            <h1 className="top-app-bar__title">
               <span className="top-app-bar__long">{sectionTitle[activeSection]}</span>
               <span className="top-app-bar__short">{t.nav[activeSection]}</span>
-            </> : <><img src="/favicon.svg" alt="" width="30" height="30" />{t.app.name}</>}
-          </h1>
+            </h1>
+          ) : (
+            <div className="top-app-bar__title"><img src="/favicon.svg" alt="" width="30" height="30" />{t.app.name}</div>
+          )}
           {__LYXII_ENABLE_MOCK__ && client?.transportInfo.isMock ? (
             <span className="chip chip--pill chip--tertiary top-app-bar__mock-chip">
               <Icon name="science" size={14} />

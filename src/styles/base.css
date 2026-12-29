@@ -30,6 +30,14 @@ body {
   color: var(--md-sys-color-on-surface);
 }
 
+.app-intro {
+  margin: 0 auto;
+  max-width: 48rem;
+  max-height: 100%;
+  overflow: auto;
+  padding: clamp(1rem, 5vw, 3rem);
+}
+
 button,
 input,
 select,

@@ -109,9 +109,9 @@ export function ConnectionGate() {
 
             {phase === 'unsupported' ? (
               <>
-                <h2 className="md-display-sm conn-hero__title" style={{ color: 'inherit' }}>
+                <h1 className="md-display-sm conn-hero__title" style={{ color: 'inherit' }}>
                   {t.connection.unsupportedTitle}
-                </h2>
+                </h1>
                 <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
                   {capability.reason === 'insecure-context'
                     ? t.connection.insecureContextDesc
@@ -122,13 +122,13 @@ export function ConnectionGate() {
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingBlock: '4px' }}>
                 <ExpressiveLoader label={t.topbar.connecting} />
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <h2 className="md-headline-medium conn-hero__title" style={{ color: 'inherit' }}>
+                  <h1 className="md-headline-medium conn-hero__title" style={{ color: 'inherit' }}>
                     {phase === 'selecting'
                       ? t.connection.selectingTitle
                       : phase === 'authorizing'
                         ? t.connection.authorizingTitle
                         : t.connection.connectingTitle}
-                  </h2>
+                  </h1>
                   <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.86 }}>
                     {phase === 'selecting'
                       ? t.connection.selectingDesc
@@ -140,9 +140,9 @@ export function ConnectionGate() {
               </div>
             ) : (
               <>
-                <h2 className="md-display-hero conn-hero__title" style={{ color: 'inherit' }}>
+                <h1 className="md-display-hero conn-hero__title" style={{ color: 'inherit' }}>
                   {t.connection.titleDisconnected}
-                </h2>
+                </h1>
                 <p className="md-body-medium conn-hero__desc" style={{ margin: 0, color: 'inherit', opacity: 0.85 }}>
                   {t.connection.subtitleDisconnected}
                 </p>

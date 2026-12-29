@@ -39,6 +39,8 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
       document.documentElement.dataset.theme = 'light';
     });
     const langToggle = page.getByTestId('lang-toggle');
+    await expect(page).toHaveTitle(/Web ADB for Android/);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /install APKs/);
     const initialLang = await page.locator('html').getAttribute('lang');
     await langToggle.click();
     const toggledLang = await page.locator('html').getAttribute('lang');
@@ -47,6 +49,9 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
       await langToggle.click();
     }
     await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN');
+    await expect(page).toHaveTitle(/Web ADB 在线安卓设备管理工具/);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /安装 APK/);
+    await expect(page.locator('h1')).toHaveCount(1);
 
     if (shotsDir) {
       await page.screenshot({ path: `${shotsDir}/m3e-01-disconnected-light-zh.png` });
@@ -65,6 +70,8 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
     // 3. Connect isolated mock device & inspect Expressive Bento Overview (Light zh-CN + Expanded Rail)
     await page.getByTestId('connect-mock-btn').click();
     await expect(page.getByTestId('overview-page')).toBeVisible();
+    await expect(page.locator('h1')).toHaveCount(1);
+    await expect(page.locator('h1.top-app-bar__title')).toBeVisible();
     await expect(page.getByTestId('device-status-pill')).toContainText('MockTest-13');
     await expect(page.getByTestId('overview-drop-zone')).toBeVisible();
     if (shotsDir) {

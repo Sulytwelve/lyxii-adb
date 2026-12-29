@@ -6,15 +6,36 @@
     <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
-      content="Lyxii ADB — Privacy-first browser Android device manager using WebUSB and ADB Sync."
+      content="Lyxii ADB 是基于 WebUSB 的在线 ADB 工具。无需在电脑上安装 ADB，即可在浏览器中管理 Android 设备、传输文件、安装 APK、APKS 或 XAPK、运行 ADB Shell 和激活 Shizuku。设备操作在本地完成。"
     />
     <link rel="canonical" href="https://adb.lyxii.dev/" />
     <link rel="preload" href="/src/assets/symbols.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Lyxii ADB</title>
+    <title>Lyxii ADB - Web ADB 在线安卓设备管理工具</title>
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Lyxii ADB" />
+    <meta property="og:url" content="https://adb.lyxii.dev/" />
+    <meta property="og:locale" content="zh_CN" />
+    <meta property="og:title" content="Lyxii ADB - Web ADB 在线安卓设备管理工具" />
+    <meta property="og:description" content="用浏览器通过 WebUSB 直连安卓设备，传输文件、安装应用、运行 ADB Shell。无需安装 ADB 客户端，设备操作在本地完成。" />
+    <meta property="og:image" content="https://adb.lyxii.dev/og-cover.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lyxii ADB 模拟设备概览，展示电池、存储、内存和文件传输功能" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://adb.lyxii.dev/og-cover.png" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <main class="app-intro">
+        <h1>Lyxii ADB：用网页 ADB 连接安卓设备</h1>
+        <p>Lyxii ADB 是基于 WebUSB 的安卓网页调试工具。无需安装 ADB 客户端，即可在浏览器中传输文件、安装 APK、管理应用、激活 Shizuku 或使用交互式 ADB 终端。</p>
+        <p>请使用支持 WebUSB 的 Chrome 或 Edge 浏览器，并在安卓设备上开启 USB 调试。设备数据仅在本地处理。</p>
+        <noscript>请启用 JavaScript 以连接设备。Enable JavaScript to connect your device.</noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

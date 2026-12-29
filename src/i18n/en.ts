@@ -109,9 +109,9 @@ export const en: TranslationSchema = {
     unknownError: 'Unexpected error occurred',
   },
   connection: {
-    titleDisconnected: 'Connect an Android device via USB',
+    titleDisconnected: 'Connect to Android via Web ADB',
     subtitleDisconnected:
-      'Lyxii ADB talks directly to your Android device in the browser over WebUSB. After connecting, it performs read-only queries only and never modifies your device automatically.',
+      'Use WebUSB to transfer files, install APKs, start Shizuku or open an ADB shell in your browser. Connecting only reads device information and makes no automatic changes.',
     connectBtn: 'Select & connect USB device',
     ...(__LYXII_ENABLE_MOCK__ ? { connectMockBtn: 'Connect mock device' } : {}),
     selectingTitle: 'Waiting for USB device selection',

@@ -107,9 +107,9 @@ export const zhCN = {
     unknownError: '发生未知错误',
   },
   connection: {
-    titleDisconnected: '通过 USB 连接 Android 设备',
+    titleDisconnected: '用网页 ADB 连接安卓设备',
     subtitleDisconnected:
-      'Lyxii ADB 直接在浏览器中通过 WebUSB 与 Android 设备建立本地 ADB 连接。连接后仅执行只读信息查询，不会自动修改任何设备数据。',
+      '通过 WebUSB 在浏览器中传输文件、安装 APK、启动 Shizuku 或使用 ADB 终端。连接时只读取设备信息，不会自动修改数据。',
     connectBtn: '选择并连接 USB 设备',
     ...(__LYXII_ENABLE_MOCK__ ? { connectMockBtn: '连接测试模拟设备（仅测试环境）' } : {}),
     selectingTitle: '正在等待选择 USB 设备',
