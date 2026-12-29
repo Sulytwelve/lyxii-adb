@@ -43,7 +43,7 @@ export const documentHeaders = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Resource-Policy': 'same-origin',
   'Cache-Control': 'no-cache',
-  Link: '</llms.txt>; rel="describedby", </markdown/index.md>; rel="alternate"; type="text/markdown"; hreflang="zh-CN", </markdown/en/index.md>; rel="alternate"; type="text/markdown"; hreflang="en"',
+  Link: '</llms.txt>; rel="describedby", <https://adb.lyxii.dev/markdown/index.md>; rel="alternate"; type="text/markdown"; hreflang="zh-CN", <https://adb.lyxii.dev/markdown/en/index.md>; rel="alternate"; type="text/markdown"; hreflang="en"',
 };
 
 export async function onRequest({ request, env, next }: PageContext) {

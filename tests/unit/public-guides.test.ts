@@ -55,6 +55,9 @@ it.each(['text/html', 'text/markdown'])('preserves security headers on %s', asyn
   expect(headers.has('Access-Control-Allow-Origin')).toBe(false);
   expect(headers.get('Vary')).toContain('Accept, Accept-Language');
   expect(headers.get('Link')).toContain('/llms.txt');
+  for (const path of [zh, en]) {
+    expect(headers.get('Link')).toContain('<https://adb.lyxii.dev' + path + '>');
+  }
   if (accept === 'text/html') {
     expect(headers.get('Vary')).toContain('Accept-Encoding');
     expect(ctx.env.ASSETS.fetch).not.toHaveBeenCalled();

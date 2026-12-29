@@ -30,13 +30,16 @@ await withBuild(async (browser, url) => {
   const index = await staticPage.request.get(url + '/llms.txt');
   assert.match(index.headers()['content-type'], /text\/plain/);
   for (const language of ['zh-CN', 'en']) {
-    const path = await staticPage.locator('link[rel="alternate"][hreflang="' + language + '"]').getAttribute('href');
-    assert.ok((await index.text()).includes('https://adb.lyxii.dev' + path));
+    const href = await staticPage.locator('link[rel="alternate"][hreflang="' + language + '"]').getAttribute('href');
+    const path = language === 'en' ? '/markdown/en/index.md' : '/markdown/index.md';
+    assert.equal(href, 'https://adb.lyxii.dev' + path);
+    assert.ok((await index.text()).includes(href));
     const guide = readFileSync('dist' + path, 'utf8');
     assert.ok(guide.includes('com.xiaomi.registration'));
     const headers = { Accept: 'text/markdown', 'Accept-Language': language };
     const response = await staticPage.request.get(url, { headers });
     assert.equal(response.status(), 200);
+    assert.ok(response.headers().link.includes('<' + href + '>; rel="alternate"; type="text/markdown"; hreflang="' + language + '"'));
     assert.equal(response.headers()['content-location'], path);
     assert.equal(response.headers()['content-language'], language);
     assert.match(response.headers().vary, /Accept, Accept-Language/i);
@@ -101,6 +104,7 @@ await withBuild(async (browser, url) => {
     assert.match(response.headers()['content-security-policy'], /connect-src 'none'/);
     assert.match(response.headers()['permissions-policy'], /usb=\(self\)/);
     await page.getByTestId('connection-gate').waitFor();
+    assert.deepEqual(await page.getByRole('heading').evaluateAll(nodes => nodes.map(n => n.tagName)), ['H1', 'H2', 'H2']);
     assert.match(await page.locator('h1').innerText(), locale === 'zh-CN' ? /网页 ADB/ : /Web ADB/);
     assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), await page.title());
     assert.equal(await page.locator('meta[property="og:locale"]').getAttribute('content'), locale.replace('-', '_'));

@@ -236,7 +236,7 @@ export function ConnectionGate() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Icon name="key" size={22} filled />
-              <h3 className="md-title-large">{t.connection.keySectionTitle}</h3>
+              <h2 className="md-title-large">{t.connection.keySectionTitle}</h2>
             </div>
 
             <KeyModeControl disabled={isBusy} />
@@ -281,7 +281,7 @@ export function ConnectionGate() {
         <section className="col-span-7" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', paddingInline: '6px' }}>
             <Icon name="help" size={20} />
-            <h3 className="md-title-large">{t.connection.troubleshootTitle}</h3>
+            <h2 className="md-title-large">{t.connection.troubleshootTitle}</h2>
           </div>
           <div className="m3-group-list">
             {troubleshootItems.map((item) => (
