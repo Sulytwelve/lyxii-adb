@@ -2325,7 +2325,6 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   [data-testid="shizuku-page"] .m3-tile--hero > div { min-width: 0; }
   [data-testid="shizuku-page"] .m3-tile--hero .shape-emblem { width: 50px !important; height: 50px !important; }
   [data-testid="shizuku-page"] .m3-tile--hero .shape-emblem .ms-icon { font-size: 26px !important; }
-  [data-testid="shizuku-page"] .m3-tile--hero > div:first-child { gap: 10px !important; align-items: flex-start !important; }
   [data-testid="shizuku-page"] .m3-tile--hero > div:last-child { flex: 1 0 100%; }
   [data-testid="shizuku-page"] .m3-tile--hero > div:last-child .md-btn { flex: 1; }
   [data-testid="apps-page"] .list-entry__actions .md-btn { overflow-wrap: normal; }
@@ -2608,6 +2607,15 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
   .starter-picker .ms-icon { display: none; }
 }
 
+.shizuku-hero__identity {
+  display: flex;
+  flex: 1 1 360px;
+  align-items: center;
+  gap: 20px;
+}
+@media (max-width: 760px) {
+  .shizuku-hero__identity { gap: 10px; align-items: flex-start; }
+}
 .shizuku-hero__info {
   display: flex;
   flex-direction: column;

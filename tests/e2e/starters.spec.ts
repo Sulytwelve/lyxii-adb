@@ -13,6 +13,30 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: process.env.LYXII_NEW_SHOTS_DIR + '/shell-' + name + '.png' });
 }
 
+test('Shizuku loading glyph stays centered in its circle on phones', async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await page.goto('/');
+  await page.getByTestId('connect-mock-btn').click();
+  await page.getByTestId('overview-drop-zone').waitFor();
+  // The mock inspection can finish before a second Playwright command runs.
+  const [offset] = await Promise.all([
+    page.evaluate(() => new Promise<number>(resolve => {
+      const observer = new MutationObserver(() => {
+        const glyph = document.querySelector('[data-testid="shizuku-page"] .m3-loading-indicator__glyph');
+        if (!glyph) return;
+        observer.disconnect();
+        const circle = glyph.parentElement!.getBoundingClientRect();
+        const shape = glyph.getBoundingClientRect();
+        resolve(Math.hypot(shape.x + shape.width / 2 - circle.x - circle.width / 2,
+          shape.y + shape.height / 2 - circle.y - circle.height / 2));
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    })),
+    page.getByRole('navigation').getByRole('button', { name: /Shizuku/ }).click(),
+  ]);
+  expect(offset).toBeLessThan(0.5);
+});
+
 test('each USB starter previews and runs the selected manager, previous output is cleared', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await enter(page);

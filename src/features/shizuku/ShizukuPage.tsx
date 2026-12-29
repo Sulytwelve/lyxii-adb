@@ -175,7 +175,7 @@ export function ShizukuPage() {
             className={`m3-tile m3-tile--hero ${isRunning ? 'm3-tile--secondary' : 'm3-tile--surface-high'}`}
             style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '24px', flexWrap: 'wrap' }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '20px', flex: '1 1 360px' }}>
+            <div className="shizuku-hero__identity">
               <ShapeEmblem
                 shape={isRunning ? 'cookie12' : 'clover4'}
                 size={84}
