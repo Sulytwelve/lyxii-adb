@@ -19,13 +19,16 @@ export function CommandPreview({
   const [open, setOpen] = useState(defaultOpen);
   const [copied, setCopied] = useState(false);
 
+  const [copyFailed, setCopyFailed] = useState(false);
   const handleCopy = async () => {
+    setCopyFailed(false);
     try {
       await navigator.clipboard.writeText(command);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
-      // ignore clipboard permission errors
+      setCopied(false);
+      setCopyFailed(true);
     }
   };
 
@@ -59,6 +62,7 @@ export function CommandPreview({
           </Button>
         </div>
       </div>
+      {copyFailed && <p className="md-body-small" role="alert">{t.common.copyFailed}</p>}
       <pre className="cmd-preview__code">{command}</pre>
     </div>
   );

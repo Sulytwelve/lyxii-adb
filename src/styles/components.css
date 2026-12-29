@@ -2564,6 +2564,21 @@ body:has(dialog[open]) #root .snackbar-host { display: none; }
 }
 
 /* ==================== Shizuku Hero Metadata Hierarchy ==================== */
+.telemetry-alternative, .telemetry-report {
+  background: var(--md-sys-color-surface-container-low);
+  border-radius: 18px;
+  padding: 14px 16px;
+  margin-block: 12px;
+  overflow-wrap: anywhere;
+}
+.telemetry-alternative p { margin: 0 0 10px; }
+.telemetry-report summary { cursor: pointer; font-weight: 600; }
+.md-dialog:has(.telemetry-report) .cmd-preview__code {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .starter-picker [role="group"] {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

@@ -24,7 +24,9 @@ import type {
 function checkedList(result: ShellResult): Set<string> {
   if ((result.exitCode !== null && result.exitCode !== 0) || result.stderr.trim() ||
       result.stdout.split(/\r?\n/).some(line => line.trim() && !/^package:[\w.]+$/.test(line.trim()))) {
-    throw new AdbAppError('COMMAND_FAILED', 'Cannot verify package state for this Android user.');
+    throw new AdbAppError('COMMAND_FAILED', 'Cannot verify package state for this Android user.', {
+      detail: (result.stderr || result.stdout).slice(0, 512),
+    });
   }
   return parsePackageList(result.stdout);
 }
@@ -153,13 +155,17 @@ export function buildPackageActionArgv(
   action: PackageActionKind,
   packageName: string,
   userId: number,
+  versionCode?: string,
 ): readonly string[] {
   const pkg = assertValidPackageName(packageName);
   const uidStr = String(assertValidUserId(userId));
 
   switch (action) {
     case 'uninstall_user':
-      return ['pm', 'uninstall', '--user', uidStr, pkg];
+      if (versionCode !== undefined && !validVersionCode(versionCode)) {
+        throw new AdbAppError('INVALID_ARGUMENT', 'Invalid version code.');
+      }
+      return ['pm', 'uninstall', '--user', uidStr, ...(versionCode === undefined ? [] : ['--versionCode', versionCode]), pkg];
     case 'disable_user':
       return ['pm', 'disable-user', '--user', uidStr, pkg];
     case 'enable_user':
@@ -169,12 +175,38 @@ export function buildPackageActionArgv(
   }
 }
 
+function validVersionCode(value: string) {
+  return /^(0|[1-9]\d{0,18})$/.test(value) && BigInt(value) <= 9223372036854775807n;
+}
+
+// pm filters by substring. Only accept one exact match from the selected profile.
+export async function readPackageVersion(client: DeviceClient, packageName: string, userId: number) {
+  const pkg = assertValidPackageName(packageName);
+  const result = await client.exec(['pm', 'list', 'packages', '--show-versioncode', '--user',
+    String(assertValidUserId(userId)), pkg]);
+  if (result.exitCode || result.stderr.trim() || /^(?:error|failure|securityexception|unknown option)/im.test(result.stdout)) {
+    throw new AdbAppError('COMMAND_FAILED', 'Cannot read package version.', {
+      detail: (result.stderr || result.stdout).slice(0, 512),
+    });
+  }
+  let version: string | null = null;
+  for (const line of result.stdout.trim().split(/\r?\n/)) {
+    const match = /^package:([\w.]+)\s+versionCode:(\d+)$/.exec(line.trim());
+    if (!match) return null;
+    if (match[1] !== pkg) continue;
+    if (version !== null || !match[2] || !validVersionCode(match[2])) return null;
+    version = match[2];
+  }
+  return version;
+}
+
 export function previewPackageActionCommand(
   action: PackageActionKind,
   packageName: string,
   userId: number,
+  versionCode?: string,
 ): string {
-  return `adb shell ${buildShellCommand(buildPackageActionArgv(action, packageName, userId))}`;
+  return `adb shell ${buildShellCommand(buildPackageActionArgv(action, packageName, userId, versionCode))}`;
 }
 
 export interface VerifiedPackageActionResult {
@@ -238,6 +270,18 @@ export async function executeVerifiedPackageAction(
   userId: number,
 ): Promise<VerifiedPackageActionResult> {
   const argv = buildPackageActionArgv(action, packageName, userId);
+  const stateBefore = await checkPackageAction(client, action, packageName, userId);
+  const shellResult = await client.exec(argv);
+  const { stateAfter, verifiedSuccess } = await verifyPackageAction(client, action, packageName, userId, shellResult);
+  return {
+    action, packageName, userId, commandPreview: `adb shell ${buildShellCommand(argv)}`,
+    shellResult, stateBefore, stateAfter, verifiedSuccess,
+  };
+}
+
+export async function checkPackageAction(
+  client: DeviceClient, action: PackageActionKind, packageName: string, userId: number,
+) {
   const stateBefore = await queryExactPackageStateForUser(client, packageName, userId);
   const allowed = action === 'restore_existing' ? stateBefore === 'uninstalled_for_user'
     : action === 'enable_user' ? stateBefore === 'disabled'
@@ -254,8 +298,25 @@ export async function executeVerifiedPackageAction(
       throw new AdbAppError('COMMAND_FAILED', 'Cannot confirm a restorable system package.');
     }
   }
-  const shellResult = await client.exec(argv);
-  const stateAfter = await queryExactPackageStateForUser(client, packageName, userId);
+  return stateBefore;
+}
+
+export async function verifyPackageAction(
+  client: DeviceClient, action: PackageActionKind, packageName: string, userId: number,
+  shellResult: ShellResult, recheck = false,
+) {
+  const accepted = (shellResult.exitCode === 0 || shellResult.exitCode === null)
+    && !shellResult.stderr.trim() && !/failure|error|exception|denied/i.test(shellResult.stdout)
+    && (action !== 'uninstall_user' || /^Success\s*$/m.test(shellResult.stdout));
+  let stateAfter = await queryExactPackageStateForUser(client, packageName, userId);
+  // Poll only a successful command that hasn't taken effect yet. Never replay a write.
+  if (recheck && accepted) {
+    for (const delay of [300, 800]) {
+      if (isExpectedStateAfterAction(action, stateAfter)) break;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      stateAfter = await queryExactPackageStateForUser(client, packageName, userId);
+    }
+  }
   // A broken shell may return blank output even with a successful exit code.
   // Verify absence against a populated inventory before reporting removal.
   if (action === 'uninstall_user' && stateAfter === 'not_installed') {
@@ -264,21 +325,7 @@ export async function executeVerifiedPackageAction(
       throw new AdbAppError('COMMAND_FAILED', 'Package removal could not be confirmed.');
     }
   }
-  const verifiedSuccess = (shellResult.exitCode === 0 || shellResult.exitCode === null)
-    && !shellResult.stderr.trim() && !/failure|error|exception|denied/i.test(shellResult.stdout)
-    && (action !== 'uninstall_user' || /^Success\s*$/m.test(shellResult.stdout))
-    && isExpectedStateAfterAction(action, stateAfter);
-
-  return {
-    action,
-    packageName,
-    userId,
-    commandPreview: `adb shell ${buildShellCommand(argv)}`,
-    shellResult,
-    stateBefore,
-    stateAfter,
-    verifiedSuccess,
-  };
+  return { stateAfter, verifiedSuccess: accepted && isExpectedStateAfterAction(action, stateAfter) };
 }
 
 export interface ApkInstallProgress {

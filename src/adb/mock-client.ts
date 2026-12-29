@@ -688,7 +688,7 @@ export class MockDeviceClient implements DeviceClient {
         if (pkg.state === 'not_installed') {
           continue;
         }
-        lines.push(`package:${pkg.packageName}`);
+        lines.push(`package:${pkg.packageName}` + (argv.includes('--show-versioncode') ? ` versionCode:${pkg.versionCode}` : ''));
       }
       return {
         stdout: lines.join('\n'),
@@ -749,6 +749,9 @@ export class MockDeviceClient implements DeviceClient {
           protocol: 'shell-v2',
           commandPreview: preview,
         };
+      }
+      if (argv.includes('--versionCode') && argv[argv.indexOf('--versionCode') + 1] !== pkg.versionCode) {
+        return { stdout: 'Failure [DELETE_FAILED_VERSION_DOWNGRADE]', stderr: '', exitCode: 1, protocol: 'shell-v2', commandPreview: preview };
       }
       if (pkg.protectedByRom) {
         return {

@@ -56,7 +56,7 @@ The distributed `notices.txt` includes the original license texts and package ve
 
 ### TelemetryCleaner (MIT License)
 
-- **Repository**: https://github.com/Eynnzerr/TelemetryCleaner/tree/a6bd3c93a00310d7b6a5ee492f3ef18620b156bf
+- **Repository**: https://github.com/Eynnzerr/TelemetryCleaner/tree/de2053bcb24ba7c9906bb1b36c963ab449f6617e
 - **Copyright**: Copyright (c) 2026 Eynnzerr
 - **License**: MIT License
 - **Usage**: Lyxii ADB's exact-package telemetry catalog (`src/rules/telemetry-rules.ts`) references the documented OEM/carrier package inventory, community device verification notes, and ROM protection analyses published in `Eynnzerr/TelemetryCleaner`.

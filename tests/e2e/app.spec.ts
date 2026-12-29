@@ -176,9 +176,9 @@ test.describe('Lyxii ADB end-to-end UI & workflow verification', () => {
       .getByTestId('telemetry-rule-coloros-olc')
       .getByRole('button', { name: '为当前用户卸载' })
       .click();
-    await expect(page.locator('.cmd-preview__code')).toContainText('pm uninstall --user 0 com.oplus.olc');
+    await expect(page.locator('.cmd-preview__code')).toContainText('pm uninstall --user 0 --versionCode 150000021 com.oplus.olc');
     await page.locator('.md-dialog').getByRole('button', { name: '为当前用户卸载' }).click();
-    await expect(page.locator('.md-dialog')).toContainText('状态校验未通过');
+    await expect(page.locator('.md-dialog')).toContainText('系统明确拦截了对受保护组件的操作');
     await page.locator('.md-dialog').getByRole('button', { name: '关闭' }).click();
 
     // 6. Shizuku One-Click Starter workflow (Light mode)

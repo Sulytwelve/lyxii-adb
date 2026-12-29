@@ -1,9 +1,13 @@
 import type { TelemetryRuleCatalog } from './schema';
 
 const UPSTREAM_REPO = 'https://github.com/Eynnzerr/TelemetryCleaner';
-const SNAPSHOT = `${UPSTREAM_REPO}/blob/a6bd3c93a00310d7b6a5ee492f3ef18620b156bf`;
+const SNAPSHOT = `${UPSTREAM_REPO}/blob/de2053bcb24ba7c9906bb1b36c963ab449f6617e`;
 const UPSTREAM_README = `${SNAPSHOT}/README.md`;
 const UPSTREAM_FEEDBACK = `${SNAPSHOT}/docs/user-feedback.md`;
+const XIAOMI_TEST = {
+  label: { 'zh-CN': 'REDMI K100 · Android 17 实测', en: 'REDMI K100 · Android 17 report' },
+  url: `${UPSTREAM_REPO}/discussions/119`,
+};
 const WISEC_PAPER = 'https://www.scss.tcd.ie/Doug.Leith/pubs/wisecfp034-liu.pdf#page=7';
 
 /**
@@ -16,8 +20,8 @@ const WISEC_PAPER = 'https://www.scss.tcd.ie/Doug.Leith/pubs/wisecfp034-liu.pdf#
  */
 export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
   schemaVersion: 1,
-  catalogVersion: '2026.12.2',
-  updatedAt: '2026-12-28',
+  catalogVersion: '2026.12.3',
+  updatedAt: '2026-12-29',
   attribution: {
     projectName: 'TelemetryCleaner',
     repositoryUrl: UPSTREAM_REPO,
@@ -40,6 +44,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         en: 'Preinstalled China Unicom terminal service. Static analysis and device tests document collection of device/SIM identifiers, location/cell telemetry, app usage time, and traffic metrics, with plaintext HTTP transport observed.',
       },
       sources: [
+        XIAOMI_TEST,
         {
           label: { 'zh-CN': 'TelemetryCleaner 组件清单', en: 'TelemetryCleaner Package List' },
           url: UPSTREAM_README,
@@ -50,10 +55,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': '多品牌国行固件已实测（OPPO/一加/realme、vivo/iQOO、小米、三星国行等，Android 9–17）。',
-        en: 'Verified across multiple China-region firmwares (OPPO/OnePlus/realme, vivo/iQOO, Xiaomi, Samsung CN, Android 9–17).',
+        'zh-CN': '多品牌国行固件有实测记录。REDMI K100（HyperOS 4 / Android 17）使用 app_process 成功，不能据此推断普通 pm 命令可用。',
+        en: 'Reported on several CN builds. REDMI K100 on HyperOS 4 / Android 17 used app_process, which does not establish pm support.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
         'zh-CN': '部分机型固件默认未预装；多用户或应用分身空间需单独切换目标用户处理。',
         en: 'Not present on every firmware image; secondary profiles or cloned spaces must be handled per target user.',
@@ -213,6 +218,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         en: 'China Telecom registration component on Xiaomi CN firmware that transmits device and SIM identifiers over data and silent SMS at boot or SIM change.',
       },
       sources: [
+        XIAOMI_TEST,
         {
           label: { 'zh-CN': 'TelemetryCleaner 清单', en: 'TelemetryCleaner Catalog' },
           url: UPSTREAM_README,
@@ -223,13 +229,13 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': '多款小米 / Redmi 机型（MIUI / HyperOS）实测可通过常规 ADB 用户空间卸载。',
-        en: 'Verified on multiple Xiaomi / Redmi devices running MIUI and HyperOS via standard ADB user-space uninstall.',
+        'zh-CN': 'Redmi K90（Android 16）有普通 ADB 卸载记录。REDMI K100（HyperOS 4 / Android 17）使用 app_process 成功，普通 pm 命令仍可能被拒绝。',
+        en: 'Standard ADB worked on Redmi K90 (Android 16). REDMI K100 (HyperOS 4 / Android 17) used app_process. The standard pm command may still be denied.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
-        'zh-CN': '系统 OTA 升级后可能被重新安装，需按需复查。',
-        en: 'May reappear after major MIUI/HyperOS system updates.',
+        'zh-CN': '有小米用户反馈系统要求 Root，具体固件未确认。系统 OTA 升级后可能重新安装，需按需复查。',
+        en: 'A Xiaomi user reported a root requirement on an unconfirmed build. May reappear after major MIUI/HyperOS updates.',
       },
       possibleImpact: {
         'zh-CN': '停用或卸载电信入网自注册上报；常规通话与数据功能未见普遍影响。',
@@ -257,6 +263,7 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         en: 'China Mobile device management component on Xiaomi CN firmware, remotely configured by carrier policies to report device/SIM IDs, installed app lists, and usage stats.',
       },
       sources: [
+        XIAOMI_TEST,
         {
           label: { 'zh-CN': 'WiSec 2023 论文测量', en: 'WiSec 2023 Empirical Paper' },
           url: WISEC_PAPER,
@@ -267,10 +274,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': 'MIUI / HyperOS 多款机型已实测支持用户空间卸载。',
-        en: 'Verified across multiple MIUI / HyperOS devices for user-space uninstall.',
+        'zh-CN': 'Redmi K90（Android 16）有普通 ADB 卸载记录。REDMI K100（HyperOS 4 / Android 17）使用 app_process 成功，普通 pm 命令仍可能被拒绝。',
+        en: 'Standard ADB worked on Redmi K90 (Android 16). REDMI K100 (HyperOS 4 / Android 17) used app_process. The standard pm command may still be denied.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
         'zh-CN': '系统更新后可能重新启用，需自行复核。',
         en: 'May be re-enabled by system updates.',
@@ -307,10 +314,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': '多款小米 / Redmi 机型已实测；部分较新 HyperOS 版本中不存在该包。',
-        en: 'Verified on multiple Xiaomi / Redmi models; absent on some newer HyperOS builds.',
+        'zh-CN': '小米 14（HyperOS 3）有 Shizuku 成功记录。部分 HyperOS 4 固件未预装此包，普通 ADB 支持情况待验证。',
+        en: 'Reported with Shizuku on Xiaomi 14 (HyperOS 3). Some HyperOS 4 builds omit this package. Standard ADB support is unconfirmed.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
         'zh-CN': '部分 HyperOS 固件已移除或合并此包，未检出属正常情况。',
         en: 'Not present on all HyperOS builds.',
@@ -347,10 +354,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': '小米 / Redmi 多款 MIUI 与 HyperOS 机型实测可卸载。',
-        en: 'Verified removable via ADB on MIUI and HyperOS models.',
+        'zh-CN': '小米 17 Pro Max（HyperOS 4）有 Shizuku 成功记录，未确认普通 ADB 可用。',
+        en: 'Reported with Shizuku on Xiaomi 17 Pro Max (HyperOS 4). Standard ADB support is unconfirmed.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
         'zh-CN': '卸载后需要等待包管理服务完成落盘后再重启。',
         en: 'Allow a short moment for PMS state persistence before rebooting.',
@@ -387,10 +394,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
         },
       ],
       verifiedScope: {
-        'zh-CN': '多款小米 / Redmi 机型实测可卸载。',
-        en: 'Verified removable via ADB on multiple Xiaomi / Redmi devices.',
+        'zh-CN': 'Redmi K90（Android 16）有普通 ADB 成功记录。小米 17 Pro Max（HyperOS 4）使用 Shizuku，普通 ADB 结果可能不同。',
+        en: 'Standard ADB worked on Redmi K90 (Android 16). Xiaomi 17 Pro Max (HyperOS 4) used Shizuku. Standard ADB results may differ.',
       },
-      verificationStatus: 'verified_adb',
+      verificationStatus: 'method_dependent',
       knownLimitations: {
         'zh-CN': '部分用户反馈卸载后若立即重启或触发应用商店更新，该包可能重新出现；建议卸载后稍候再重启，并按需复检。',
         en: 'Some users report re-appearance after immediate reboot or system store updates; wait briefly before rebooting and re-check periodically.',
@@ -426,6 +433,10 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
           url: `${SNAPSHOT}/docs/reports/vivo-telemetry-components.md`,
         },
         {
+          label: { 'zh-CN': 'vivo X100 Pro · OriginOS 7 多用户反馈', en: 'vivo X100 Pro · OriginOS 7 profile report' },
+          url: `${UPSTREAM_REPO}/discussions/70`,
+        },
+        {
           label: { 'zh-CN': 'vivo / iQOO 社区机型反馈', en: 'vivo / iQOO Compatibility Notes' },
           url: UPSTREAM_FEEDBACK,
         },
@@ -437,8 +448,8 @@ export const TELEMETRY_RULE_CATALOG: TelemetryRuleCatalog = {
       verificationStatus: 'verified_protected_rom',
       knownLimitations: {
         'zh-CN':
-          'vivo / iQOO ROM 对该核心系统包实施卸载/停用拦截，常规 ADB（UID 2000）通常会失败。本站不提供任何系统保护绕过；如需处理受保护组件，请自行了解并使用 Shizuku、Dhizuku 与 TelemetryCleaner 等独立工具。',
-        en: 'vivo / iQOO firmware blocks standard ADB (UID 2000) uninstall and disable operations for this package. Lyxii ADB does not bypass ROM protections; use independent tools such as Shizuku, Dhizuku, and TelemetryCleaner if required.',
+          'OriginOS 7 有卸载要求 Root、停用也被拒绝的反馈。Dhizuku 设置设备所有者时提示存在多个用户，可能涉及应用分身或隐私空间，与 Shizuku 启动是不同环节。请勿为排错删除用户或空间。',
+        en: 'OriginOS 7 reports include root-only removal and refused disabling. Multiple users during Dhizuku device owner setup may reflect cloned apps or private spaces. This is separate from starting Shizuku. Do not delete profiles to troubleshoot.',
       },
       possibleImpact: {
         'zh-CN': '社区 Root/Dhizuku 实测显示常规通话与录音功能正常；受限状态下尝试常规 ADB 仅会返回拒绝错误，不会改变包状态。',

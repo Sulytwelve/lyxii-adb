@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
-  executeVerifiedPackageAction,
+  readPackageVersion,
   previewPackageActionCommand,
   type PackageActionKind,
-  type VerifiedPackageActionResult,
 } from '../../adb/services/packages';
+import {
+  actionError, diagnosticReport, runTelemetryAction, type TelemetryOutcome, type TelemetryRequest,
+} from '../../adb/services/telemetry-action';
 import {
   scanTelemetryComponents,
   type TelemetryMatchRecord,
@@ -37,12 +39,10 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
   const [tab, setTab] = useState<'matched' | 'all'>('matched');
   const [expandedRuleIds, setExpandedRuleIds] = useState<Set<string>>(new Set());
 
-  const [pendingAction, setPendingAction] = useState<{
-    record: TelemetryMatchRecord;
-    action: PackageActionKind;
-  } | null>(null);
+  const [pendingAction, setPendingAction] = useState<TelemetryRequest | null>(null);
   const [executing, setExecuting] = useState(false);
-  const [lastResult, setLastResult] = useState<VerifiedPackageActionResult | null>(null);
+  const [lastResult, setLastResult] = useState<TelemetryOutcome | null>(null);
+  const operation = useRef(0);
 
   const sequence = useRef(0);
   const runScan = useCallback(async () => {
@@ -68,6 +68,13 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
     void runScan();
     return () => { sequence.current++; };
   }, [sessionId, selectedUserId, runScan]);
+
+  useEffect(() => {
+    setPendingAction(null);
+    setLastResult(null);
+    setExecuting(false);
+    return () => { operation.current++; };
+  }, [sessionId, selectedUserId]);
 
   const stats = useMemo(() => {
     const matched = scanResult?.matchedRecords ?? [];
@@ -112,6 +119,8 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
 
   const verificationLabel = (status: VerificationStatus): string => {
     switch (status) {
+      case 'method_dependent':
+        return t.telemetry.methodDependent;
       case 'verified_adb':
         return t.telemetry.verificationVerified;
       case 'verified_protected_rom':
@@ -159,26 +168,51 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
     });
   };
 
-  const confirmAndRunAction = async () => {
-    if (!pendingAction || executing) return;
-    setExecuting(true);
+  const beginAction = async (record: TelemetryMatchRecord, action: PackageActionKind) => {
+    if (executing || scanResult?.userId !== selectedUserId) return;
+    const id = ++operation.current;
+    const request = { record, action, userId: selectedUserId };
+    setLastResult(null);
+    setPendingAction(request);
+    if (action !== 'uninstall_user') return;
     try {
-      const result = await executeVerifiedPackageAction(
-        client,
-        pendingAction.action,
-        pendingAction.record.rule.packageName,
-        selectedUserId,
-      );
+      const versionCode = await readPackageVersion(client, record.rule.packageName, selectedUserId);
+      if (id !== operation.current) return;
+      if (versionCode) {
+        setPendingAction({ ...request, versionCode });
+        return;
+      }
       setPendingAction(null);
-      setLastResult(result);
+      setLastResult({ ...request, issue: 'versionUnknown', stage: 'precheck', stateAfter: null });
     } catch (err) {
+      if (id !== operation.current) return;
       setPendingAction(null);
-      showSnackbar(normalizeAdbError(err).message, 'error');
-    } finally {
-      await runScan();
-      setExecuting(false);
+      setLastResult({ ...request, issue: actionError(err, 'versionUnknown'), stage: 'precheck', stateAfter: null });
     }
   };
+  const cancelAction = () => {
+    if (executing) return;
+    operation.current++;
+    setPendingAction(null);
+  };
+  const readingVersion = pendingAction?.action === 'uninstall_user' && !pendingAction.versionCode;
+  const confirmAndRunAction = async () => {
+    if (!pendingAction || executing || readingVersion || pendingAction.userId !== selectedUserId) return;
+    const id = ++operation.current;
+    setExecuting(true);
+    const result = await runTelemetryAction(client, pendingAction);
+    if (id !== operation.current) return;
+    setPendingAction(null);
+    setLastResult(result);
+    await runScan();
+    if (id === operation.current) setExecuting(false);
+  };
+
+  const disableTarget = lastResult?.action === 'uninstall_user' && lastResult.issue &&
+    lastResult.stateAfter === 'installed' && !loading && !executing &&
+    scanResult?.userId === lastResult.userId && scanResult.allCatalogRecords.find(r =>
+      r.rule.id === lastResult.record.rule.id && r.state === 'installed' &&
+      r.rule.supportedActions.includes('disable_user'));
 
   const records =
     tab === 'matched' ? (scanResult?.matchedRecords ?? []) : (scanResult?.allCatalogRecords ?? []);
@@ -469,7 +503,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                         variant="tonal"
                         size="sm"
                         icon="block"
-                        onClick={() => setPendingAction({ record, action: 'disable_user' })}
+                        onClick={() => void beginAction(record, 'disable_user')}
                       >
                         {t.telemetry.actionDisable}
                       </Button>
@@ -479,7 +513,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                         variant="tonal"
                         size="sm"
                         icon="check_circle"
-                        onClick={() => setPendingAction({ record, action: 'enable_user' })}
+                        onClick={() => void beginAction(record, 'enable_user')}
                       >
                         {t.telemetry.actionEnable}
                       </Button>
@@ -489,7 +523,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                         variant="danger-tonal"
                         size="sm"
                         icon="delete"
-                        onClick={() => setPendingAction({ record, action: 'uninstall_user' })}
+                        onClick={() => void beginAction(record, 'uninstall_user')}
                       >
                         {t.telemetry.actionUninstall}
                       </Button>
@@ -499,7 +533,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                         variant="filled"
                         size="sm"
                         icon="restore"
-                        onClick={() => setPendingAction({ record, action: 'restore_existing' })}
+                        onClick={() => void beginAction(record, 'restore_existing')}
                       >
                         {t.telemetry.actionRestore}
                       </Button>
@@ -538,18 +572,18 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
         open={Boolean(pendingAction)}
         title={t.telemetry.confirmTitle}
         icon="verified_user"
-        onClose={() => !executing && setPendingAction(null)}
+        onClose={cancelAction}
         footer={
           <>
-            <Button variant="text" disabled={executing} onClick={() => setPendingAction(null)}>
+            <Button variant="text" disabled={executing} onClick={cancelAction}>
               {t.common.cancel}
             </Button>
             <Button
               variant={pendingAction?.action === 'uninstall_user' ? 'danger' : 'filled'}
-              disabled={executing}
+              disabled={executing || readingVersion}
               onClick={() => void confirmAndRunAction()}
             >
-              {pendingAction ? actionLabel(pendingAction.action) : t.common.confirm}
+              {executing ? t.telemetry.checking : pendingAction ? actionLabel(pendingAction.action) : t.common.confirm}
             </Button>
           </>
         }
@@ -561,6 +595,9 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
             </p>
             <p className="md-body-small">{pendingAction.record.rule.possibleImpact[locale]}</p>
             {pendingAction.action === 'uninstall_user' && <p className="notice-banner notice-banner--error">{t.telemetry.recoveryDistinction}</p>}
+            {pendingAction.action === 'disable_user' && <p className="md-body-small">{t.telemetry.disableHint}</p>}
+            {pendingAction.action === 'uninstall_user' && (overview?.apiLevel ?? 0) >= 37 &&
+              <p className="notice-banner notice-banner--warning">{t.telemetry.android17}</p>}
             {pendingAction.record.rule.protectedByRom ? (
               <div className="notice-banner notice-banner--warning">
                 <Icon name="warning" size={18} filled />
@@ -581,13 +618,14 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
                 <span className="spec-item__value mono">{pendingAction.record.rule.packageName}</span>
               </div>
             </div>
-            <CommandPreview
+            {readingVersion ? <p role="status">{t.telemetry.readVersion}</p> : <CommandPreview
               command={previewPackageActionCommand(
                 pendingAction.action,
                 pendingAction.record.rule.packageName,
-                selectedUserId,
+                pendingAction.userId,
+                pendingAction.versionCode,
               )}
-            />
+            />}
           </>
         ) : null}
       </Dialog>
@@ -596,7 +634,7 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
       <Dialog
         open={Boolean(lastResult)}
         title={t.telemetry.resultTitle}
-        icon={lastResult?.verifiedSuccess ? 'check_circle' : 'error'}
+        icon={lastResult?.issue ? 'error' : 'check_circle'}
         onClose={() => setLastResult(null)}
         footer={
           <Button variant="filled" onClick={() => setLastResult(null)}>
@@ -606,27 +644,36 @@ export function TelemetryPage({ onNavigate }: TelemetryPageProps) {
       >
         {lastResult ? (
           <>
-            <div
-              className={`notice-banner ${
-                lastResult.verifiedSuccess ? 'notice-banner--success' : 'notice-banner--error'
-              }`}
-            >
-              <Icon name={lastResult.verifiedSuccess ? 'check_circle' : 'error'} size={20} filled />
-              <span>
-                {fmt(
-                  lastResult.verifiedSuccess
-                    ? t.telemetry.resultVerifiedOk
-                    : t.telemetry.resultVerifiedFail,
-                  { state: stateLabel(lastResult.stateAfter) },
-                )}
-              </span>
+            <div className={`notice-banner ${lastResult.issue ? 'notice-banner--error' : 'notice-banner--success'}`}>
+              <Icon name={lastResult.issue ? 'error' : 'check_circle'} size={20} filled />
+              <span>{lastResult.issue ? t.telemetry.issues[lastResult.issue] : t.telemetry.verified}</span>
             </div>
-            <CommandPreview command={lastResult.commandPreview} />
-            <pre className="terminal-output">
-              {[lastResult.shellResult.stdout.trim(), lastResult.shellResult.stderr.trim()]
-                .filter(Boolean)
-                .join('\n') || '(no output)'}
-            </pre>
+            <p className="md-body-medium">
+              {lastResult.stage === 'precheck' ? t.telemetry.notSent :
+                lastResult.stateAfter ? fmt(t.telemetry.readBack, { state: stateLabel(lastResult.stateAfter) })
+                  : t.telemetry.unknownState}
+            </p>
+            {disableTarget && (
+              <div className="telemetry-alternative">
+                <p className="md-body-small">{t.telemetry.disableHint}</p>
+                <Button variant="tonal" onClick={() => void beginAction(disableTarget, 'disable_user')}>
+                  {t.telemetry.reviewDisable}
+                </Button>
+              </div>
+            )}
+            {lastResult.stage !== 'precheck' && (
+              <CommandPreview label={t.telemetry.commandSent} command={previewPackageActionCommand(
+                lastResult.action, lastResult.record.rule.packageName, lastResult.userId, lastResult.versionCode,
+              )} />
+            )}
+            {lastResult.response && <pre className="terminal-output">
+              {[lastResult.response.stdout.trim(), lastResult.response.stderr.trim()].filter(Boolean).join('\n') || '(no output)'}
+            </pre>}
+            <details className="telemetry-report" data-testid="telemetry-report">
+              <summary>{t.telemetry.report}</summary>
+              <p className="md-body-small">{t.telemetry.localOnly}</p>
+              <CommandPreview label={t.telemetry.reportPreview} command={diagnosticReport(lastResult, overview)} />
+            </details>
           </>
         ) : null}
       </Dialog>

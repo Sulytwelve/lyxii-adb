@@ -19,6 +19,7 @@ export type TelemetryVendorFamily =
 export type CarrierId = 'china_mobile' | 'china_telecom' | 'china_unicom';
 
 export type VerificationStatus =
+  | 'method_dependent'
   | 'verified_adb'
   | 'verified_protected_rom'
   | 'verified_disable_only'
