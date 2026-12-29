@@ -22,6 +22,7 @@ import type {
   FileEntryType,
   KeyPersistenceMode,
   ShellResult,
+  ShellSession,
   SyncWriteRequest,
 } from './types';
 
@@ -203,11 +204,18 @@ export class TangoAdbDeviceClient implements DeviceClient {
       throw normalizeAdbError(error);
     }
 
+    // A failed bulk transfer can leave a device present but unresponsive.
+    // Bound the handshake, allowing extra time for the phone's trust prompt.
+    let expired = false;
+    const expire = () => { expired = true; closeUsb(); };
+    let timer = setTimeout(expire, 15000);
     const notifyingPublicKeyAuth: AdbAuthenticator = async function* (
       store,
       getNextRequest,
     ) {
       for await (const packet of AdbPublicKeyAuthenticator(store, getNextRequest)) {
+        clearTimeout(timer);
+        timer = setTimeout(expire, 90000);
         options.onAuthorizing?.();
         yield packet;
       }
@@ -224,6 +232,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
         authenticators: [AdbSignatureAuthenticator, notifyingPublicKeyAuth],
       });
 
+      if (expired) throw new AdbAppError('DISCONNECTED', 'USB handshake timed out.');
       const adb = new Adb(transport);
       if (options.signal?.aborted) {
         await adb.close().catch(() => undefined);
@@ -258,8 +267,11 @@ export class TangoAdbDeviceClient implements DeviceClient {
       } catch {
         // Ignore cleanup errors
       }
+      if (device.raw.opened) await device.raw.close().catch(() => {});
+      if (expired) throw new AdbAppError('DISCONNECTED', 'USB handshake timed out.');
       throw normalizeAdbError(error);
     } finally {
+      clearTimeout(timer);
       options.signal?.removeEventListener('abort', closeUsb);
     }
   }
@@ -274,12 +286,24 @@ export class TangoAdbDeviceClient implements DeviceClient {
     }
   }
 
+  private transportError(error: unknown) {
+    const normalized = normalizeAdbError(error);
+    // A closed logical ADB socket is not necessarily a lost USB transport.
+    if (normalized.code === 'DISCONNECTED' && (
+      !this.usbDevice.raw.opened || /transferIn|transferOut|USBDevice|transfer error/i.test(normalized.detail ?? '')
+    )) this.handleUnexpectedDisconnect();
+    return normalized;
+  }
+
   private handleUnexpectedDisconnect(): void {
     if (this.disconnectedFlag) {
       return;
     }
     this.disconnectedFlag = true;
     this.detachUsbListener();
+    // A failed OUT endpoint may leave Tango's IN reader waiting indefinitely.
+    // Close the raw handle even if no physical USB disconnect event arrived.
+    if (this.usbDevice.raw.opened) void this.usbDevice.raw.close().catch(() => {});
     this.sessionAbort.abort(new AdbAppError('DISCONNECTED', 'USB device disconnected.'));
     for (const listener of this.disconnectListeners) {
       listener();
@@ -304,8 +328,54 @@ export class TangoAdbDeviceClient implements DeviceClient {
       const value = await this.adb.getProp(key);
       return sanitizeUntrustedText(value.trim());
     } catch (error) {
-      throw normalizeAdbError(error);
+      throw this.transportError(error);
     }
+  }
+
+  async openShell(signal: AbortSignal): Promise<ShellSession> {
+    this.assertActive();
+    const lifetime = AbortSignal.any([signal, this.sessionAbort.signal]);
+    lifetime.throwIfAborted();
+    const { shellProtocol, noneProtocol } = this.adb.subprocess;
+    const process = shellProtocol?.isSupported
+      ? await shellProtocol.pty({ terminalType: 'xterm-256color' })
+      : await noneProtocol.pty();
+    // A pending USB open can resolve after navigation, cancellation or disconnect.
+    const reader = process.output.getReader();
+    const writer = process.input.getWriter();
+    const exited = process.exited;
+    void exited.catch(() => {}); // May reject before the consumer finishes draining output.
+    let closed = false;
+    const close = () => {
+      if (closed) return;
+      closed = true;
+      lifetime.removeEventListener('abort', close);
+      void Promise.resolve().then(() => process.kill()).catch(() => {});
+      void reader.cancel().catch(() => {});
+      writer.releaseLock();
+    };
+    if (lifetime.aborted) {
+      close();
+      lifetime.throwIfAborted();
+    }
+    lifetime.addEventListener('abort', close, { once: true });
+    return {
+      protocol: 'resize' in process ? 'shell-v2' : 'legacy',
+      exited,
+      close,
+      async read() {
+        const next = await reader.read();
+        return next.done ? null : next.value;
+      },
+      async write(data) {
+        lifetime.throwIfAborted();
+        await writer.write(data);
+      },
+      async resize(rows, cols) {
+        lifetime.throwIfAborted();
+        if ('resize' in process) await process.resize(rows, cols);
+      },
+    };
   }
 
   async exec(
@@ -386,7 +456,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           ? new AdbAppError('DISCONNECTED', 'Device disconnected during command execution.')
           : new AdbAppError('ABORTED', 'Command cancelled.');
       }
-      throw normalizeAdbError(error);
+      throw this.transportError(error);
     }
   }
 
@@ -470,7 +540,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           ? new AdbAppError('DISCONNECTED', 'Device disconnected during stream write.')
           : new AdbAppError('ABORTED', 'Operation cancelled.');
       }
-      throw normalizeAdbError(error);
+      throw this.transportError(error);
     }
   }
 
@@ -593,7 +663,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
       });
     } catch (error) {
       await disposeOnce();
-      throw normalizeAdbError(error);
+      throw this.transportError(error);
     }
   }
 
@@ -632,7 +702,7 @@ export class TangoAdbDeviceClient implements DeviceClient {
           ? new AdbAppError('DISCONNECTED', 'Device disconnected during upload.')
           : new AdbAppError('ABORTED', 'Upload cancelled.');
       }
-      throw normalizeAdbError(sourceError ?? error);
+      throw sourceError ? normalizeAdbError(sourceError) : this.transportError(error);
     } finally {
       mergedSignal.removeEventListener('abort', interrupt);
       await dispose();
@@ -691,7 +761,7 @@ async function collectTangoStream(
   return combined;
 }
 
-async function pipeNativeToTangoWritable(
+export async function pipeNativeToTangoWritable(
   source: ReadableStream<Uint8Array>,
   target: { getWriter(): { write(chunk: Uint8Array): Promise<void>; close(): Promise<void>; abort(reason?: unknown): Promise<void>; releaseLock(): void } },
   signal: AbortSignal,
@@ -709,7 +779,13 @@ async function pipeNativeToTangoWritable(
         break;
       }
       if (value && value.byteLength > 0) {
-        await writer.write(value);
+        // File.stream() may yield megabytes. Keep the shell-v2 header plus
+        // stdin within a 16 KiB USB write, with backpressure on every frame.
+        const limit = 16 * 1024 - 5;
+        for (let offset = 0; offset < value.byteLength; offset += limit) {
+          signal.throwIfAborted();
+          await writer.write(value.subarray(offset, offset + limit));
+        }
       }
     }
     await writer.close();

@@ -24,6 +24,7 @@ export function TopAppBar({ activeSection }: TopAppBarProps) {
   const sectionTitle: Record<AppSection, string> = {
     overview: t.overview.heading,
     details: t.details.heading,
+    terminal: t.terminal.heading,
     files: t.files.heading,
     telemetry: t.telemetry.heading,
     shizuku: t.shizuku.heading,

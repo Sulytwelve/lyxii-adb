@@ -151,7 +151,8 @@ export function AdbProvider({ children }: { children: ReactNode }) {
         setClient(null);
         setOverview(null);
         setOverviewLoading(false);
-        setPhase(capability.supported || __LYXII_ENABLE_MOCK__ ? 'disconnected' : 'unsupported');
+        setError(new AdbAppError('DISCONNECTED', t.connection.usbRecovery));
+        setPhase('error');
         showSnackbar(t.connection.disconnectedNotice, 'error');
       });
 
@@ -178,7 +179,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [capability.supported, showSnackbar, t.connection.disconnectedNotice],
+    [showSnackbar, t.connection.disconnectedNotice, t.connection.usbRecovery],
   );
 
   const connectUsbDevice = useCallback(async () => {

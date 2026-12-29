@@ -20,10 +20,11 @@ import { useTransfers } from '../../state/transfer-context';
 import { formatBytes, formatHexId } from '../../utils/format';
 
 interface OverviewPageProps {
+  shellRunning?: boolean;
   onNavigate?: (section: AppSection) => void;
 }
 
-export function OverviewPage({ onNavigate }: OverviewPageProps) {
+export function OverviewPage({ onNavigate, shellRunning }: OverviewPageProps) {
   const { t } = useI18n();
   const {
     client,
@@ -252,23 +253,19 @@ export function OverviewPage({ onNavigate }: OverviewPageProps) {
                   {overview.securityPatch}
                 </span>
               ) : null}
-              {onNavigate ? (
-                <Button
-                  variant="surface"
-                  size="sm"
-                  icon="developer_board"
-                  onClick={() => onNavigate('details')}
-                  data-testid="overview-open-details-btn"
-                  style={{
-                    marginLeft: 'auto',
-                    background: 'color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent)',
-                    color: 'inherit',
-                  }}
-                >
+            </div>
+            {onNavigate && (
+              <div className="overview-tools">
+                <Button variant="surface" size="sm" icon="developer_board"
+                  onClick={() => onNavigate('details')} data-testid="overview-open-details-btn">
                   {t.overview.openDetailsBtn}
                 </Button>
-              ) : null}
-            </div>
+                <Button variant="surface" size="sm" icon="terminal"
+                  onClick={() => onNavigate('terminal')} data-testid="overview-open-terminal-btn">
+                  {shellRunning ? t.terminal.resume : t.terminal.heading}
+                </Button>
+              </div>
+            )}
           </section>
 
           {/* 2. Expressive Battery & Power Tile (Warm Tertiary Container + Circular Gauge) */}

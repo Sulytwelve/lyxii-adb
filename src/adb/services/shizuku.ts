@@ -9,21 +9,36 @@ import { buildShellCommand, parentDevicePath } from '../shell-escape';
 import type {
   DeviceClient,
   ShizukuInspection,
-  ShizukuMethodKind,
+  StarterId,
   ShizukuStartCandidate,
   ShizukuStartResult,
 } from '../types';
 
-export const SHIZUKU_PACKAGE_NAME = 'moe.shizuku.privileged.api';
-export const SHIZUKU_LEGACY_SCRIPT_PATH =
-  '/storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh';
+// Public USB entry points are documented in docs/architecture.md.
+// The manager's internal --apk and root commands are separate entry points.
+const original = {
+  packageName: 'moe.shizuku.privileged.api',
+  binary: 'libshizuku.so',
+  process: 'shizuku_server',
+};
+export const starters = {
+  shizuku: { ...original, name: 'Shizuku', repo: 'https://github.com/RikkaApps/Shizuku' },
+  next: { ...original, name: 'Shizuku-Next', repo: 'https://github.com/rushiranpise/Shizuku-Next' },
+  monetsu: {
+    name: 'MonetSU', packageName: 'com.monetcarlos.monetsu', binary: 'libmonetsu.so',
+    process: 'monetsu_server', repo: 'https://github.com/monetcarlos2026/MonetSU',
+  },
+  stellar: {
+    name: 'Stellar', packageName: 'roro.stellar.manager', binary: 'libstellar.so',
+    process: 'stellar_server', repo: 'https://github.com/roro2239/Stellar',
+  },
+  shevery: {
+    name: 'Shevery', packageName: 'com.hamondev.shevery', binary: 'libshizuku.so',
+    process: 'shizuku_server', repo: 'https://github.com/HmnDev-Tech/shevery',
+  },
+} as const satisfies Record<StarterId, typeof original & { name: string; repo: string }>;
 
-export const SHIZUKU_OFFICIAL_LINKS = {
-  repo: 'https://github.com/RikkaApps/Shizuku',
-  releases: 'https://github.com/RikkaApps/Shizuku/releases/latest',
-  setupGuide: 'https://shizuku.rikka.app/guide/setup/',
-  apiRepo: 'https://github.com/RikkaApps/Shizuku-API',
-} as const;
+const legacyScript = '/storage/emulated/0/Android/data/moe.shizuku.privileged.api/start.sh';
 
 async function checkRemoteExecutable(client: DeviceClient, path: string): Promise<boolean> {
   const res = await client.exec(['sh', '-c', `test -x ${buildShellCommand([path])} && echo YES`]);
@@ -36,16 +51,16 @@ async function checkRemoteFileExists(client: DeviceClient, path: string): Promis
 }
 
 async function queryShizukuProcess(
-  client: DeviceClient,
+  client: DeviceClient, processName: string,
 ): Promise<{ running: boolean | null; pid: string | null }> {
   try {
     const psRes = await client.exec(['ps', '-A']);
     if (!psRes.exitCode && /(?:\bPID\b|^\S+\s+\d+\s)/m.test(psRes.stdout)) {
-      return parseShizukuProcessOutput(psRes.stdout);
+      return parseShizukuProcessOutput(psRes.stdout, processName);
     }
     const fallback = await client.exec(['ps']);
     if (!fallback.exitCode && /(?:\bPID\b|^\S+\s+\d+\s)/m.test(fallback.stdout)) {
-      return parseShizukuProcessOutput(fallback.stdout);
+      return parseShizukuProcessOutput(fallback.stdout, processName);
     }
     return { running: null, pid: null };
   } catch {
@@ -53,143 +68,87 @@ async function queryShizukuProcess(
   }
 }
 
-/**
- * Inspects whether Shizuku is installed, reads its version & paths,
- * detects which starter method(s) exist on this device, and checks if shizuku_server is running.
- */
-export async function inspectShizuku(client: DeviceClient): Promise<ShizukuInspection> {
-  const [pathRes, dumpRes, procState] = await Promise.all([
-    client.exec(['pm', 'path', '--user', '0', SHIZUKU_PACKAGE_NAME]),
-    client.exec(['dumpsys', 'package', SHIZUKU_PACKAGE_NAME]),
-    queryShizukuProcess(client),
-  ]);
-
+export async function inspectShizuku(
+  client: DeviceClient, project: StarterId = 'shizuku',
+): Promise<ShizukuInspection> {
+  if (!Object.hasOwn(starters, project)) throw new AdbAppError('INVALID_ARGUMENT', 'Unknown starter.');
+  const { packageName, process, binary } = starters[project];
+  const pathRes = await client.exec(['pm', 'path', '--user', '0', packageName]);
   const apkPaths = parsePackagePaths(pathRes.stdout);
-  if (pathRes.stderr.trim() || (pathRes.exitCode && pathRes.stdout.trim())) {
-    throw new AdbAppError('COMMAND_FAILED', 'Shizuku package query failed.');
+  if (pathRes.stderr.trim() || (pathRes.stdout.trim() && (pathRes.exitCode || !apkPaths.length))) {
+    throw new AdbAppError('COMMAND_FAILED', 'Package query failed.');
   }
   const apkPath = apkPaths.find(path => path.endsWith('/base.apk')) ?? apkPaths[0] ?? null;
-  const dump = parseDumpsysPackage(dumpRes.stdout);
-  const installed = apkPath !== null && !pathRes.exitCode;
-
-  if (!installed) {
+  if (!apkPath) {
     return {
-      installed: false,
-      packageName: SHIZUKU_PACKAGE_NAME,
-      versionName: null,
-      versionCode: null,
-      apkPath: null,
-      nativeLibPath: null,
-      startScriptPath: null,
-      candidates: [],
-      recommendedMethod: null,
-      serviceRunning: procState.running,
-      servicePid: procState.pid,
+      installed: false, packageName, versionName: null, versionCode: null, apkPath: null,
+      nativeLibPath: null, startScriptPath: null, candidates: [], recommendedMethod: null,
+      serviceRunning: null, servicePid: null,
     };
   }
+  const [dumpRes, procState] = await Promise.all([
+    client.exec(['dumpsys', 'package', packageName]),
+    queryShizukuProcess(client, process),
+  ]);
+  const dump = parseDumpsysPackage(dumpRes.stdout);
 
-  // Locate native libshizuku.so (Shizuku v13.5+ Starter.kt path)
-  let verifiedNativeBinary: string | null = null;
-  // Derive executable paths from the installed APK, never from arbitrary
-  // dumpsys text or user-writable directories.
-  const candidateDirs: string[] = [];
-  const packageDir = parentDevicePath(apkPath);
-  if (/^\/data\/app\/(?:~~[\w+=-]+\/)?moe\.shizuku\.privileged\.api-[\w+=-]+$/.test(packageDir)) {
+  // Only derive a native executable from the exact manager's /data/app directory.
+  const dir = parentDevicePath(apkPath);
+  const match = /^\/data\/app\/(?:~~[\w+=-]+\/)?([\w.]+)-[\w+=-]+$/.exec(dir);
+  let nativeLibPath: string | null = null;
+  if (match?.[1] === packageName && apkPath.endsWith('/base.apk')) {
     for (const abi of abiToLibDir(dump.primaryCpuAbi)) {
-      candidateDirs.push(`${packageDir}/lib/${abi}`);
+      const path = `${dir}/lib/${abi}/${binary}`;
+      if (await checkRemoteExecutable(client, path)) {
+        nativeLibPath = path;
+        break;
+      }
     }
   }
-
-  const seenPaths = new Set<string>();
-  for (const dir of candidateDirs) {
-    const binaryPath = `${dir.replace(/\/+$/, '')}/libshizuku.so`;
-    if (seenPaths.has(binaryPath)) {
-      continue;
-    }
-    seenPaths.add(binaryPath);
-    if (await checkRemoteExecutable(client, binaryPath)) {
-      verifiedNativeBinary = binaryPath;
-      break;
-    }
-  }
-
-  const hasLegacyScript = await checkRemoteFileExists(client, SHIZUKU_LEGACY_SCRIPT_PATH);
-
   const candidates: ShizukuStartCandidate[] = [];
-
-  if (verifiedNativeBinary) {
-    const argv = [verifiedNativeBinary];
+  const addMethod = (kind: ShizukuStartCandidate['kind'], command: string[]) => {
     candidates.push({
-      kind: 'libshizuku',
-      command: argv,
-      commandPreview: `adb shell ${buildShellCommand(argv)}`,
-      available: true,
+      project, kind, command, available: command.length > 0,
+      commandPreview: command.length ? 'adb shell ' + buildShellCommand(command) : '',
     });
-  } else {
-    candidates.push({
-      kind: 'libshizuku',
-      command: [],
-      commandPreview: '',
-      available: false,
-      reason: 'libshizuku.so not found in nativeLibraryDir',
-    });
+  };
+  addMethod('native', nativeLibPath ? [nativeLibPath] : []);
+  let startScriptPath: string | null = null;
+  if (project === 'shizuku') {
+    if (await checkRemoteFileExists(client, legacyScript)) startScriptPath = legacyScript;
+    addMethod('start-sh', startScriptPath ? ['sh', startScriptPath] : []);
   }
-
-  const scriptArgv = ['sh', SHIZUKU_LEGACY_SCRIPT_PATH];
-  candidates.push({
-    kind: 'start-sh',
-    command: scriptArgv,
-    commandPreview: `adb shell ${buildShellCommand(scriptArgv)}`,
-    available: hasLegacyScript,
-    reason: hasLegacyScript
-      ? undefined
-      : 'start.sh not found (open Shizuku app once on older versions to generate it)',
-  });
-
-  let recommendedMethod: ShizukuMethodKind | null = null;
-  if (verifiedNativeBinary) {
-    recommendedMethod = 'libshizuku';
-  } else if (hasLegacyScript) {
-    recommendedMethod = 'start-sh';
-  }
-
   return {
-    installed: true,
-    packageName: SHIZUKU_PACKAGE_NAME,
-    versionName: dump.versionName,
-    versionCode: dump.versionCode,
-    apkPath,
-    nativeLibPath: verifiedNativeBinary,
-    startScriptPath: hasLegacyScript ? SHIZUKU_LEGACY_SCRIPT_PATH : null,
-    candidates,
-    recommendedMethod,
-    serviceRunning: procState.running,
-    servicePid: procState.pid,
+    installed: true, packageName, versionName: dump.versionName, versionCode: dump.versionCode,
+    apkPath, nativeLibPath, startScriptPath, candidates,
+    recommendedMethod: candidates.find(c => c.available)?.kind ?? null,
+    serviceRunning: procState.running, servicePid: procState.pid,
   };
 }
 
 /**
- * Starts Shizuku via the chosen verified ADB command and verifies process presence afterward.
+ * Recheck the chosen manager and its command before invoking the starter.
  */
 export async function startShizukuService(
   client: DeviceClient,
   candidate: ShizukuStartCandidate,
 ): Promise<ShizukuStartResult> {
-  const current = await inspectShizuku(client);
+  const current = await inspectShizuku(client, candidate.project);
   const verified = current.candidates.find(c => c.available && c.kind === candidate.kind);
-  if (!candidate.available || !verified || verified.commandPreview !== candidate.commandPreview ||
+  if (!candidate.available || !verified || verified.project !== candidate.project || verified.commandPreview !== candidate.commandPreview ||
       buildShellCommand(candidate.command) !== buildShellCommand(verified.command)) {
-    throw new AdbAppError('COMMAND_FAILED', 'Shizuku starter changed. Refresh before starting.');
+    throw new AdbAppError('COMMAND_FAILED', 'The starter changed. Refresh before starting.');
   }
   const execRes = await client.exec(verified.command);
 
-  // Allow brief settle window for shizuku_server daemon to spawn before probing `ps`
+  // Let the selected daemon start before comparing process IDs.
   await new Promise((resolve) => setTimeout(resolve, 600));
-  const procAfter = await queryShizukuProcess(client);
+  const procAfter = await queryShizukuProcess(client, starters[verified.project].process);
 
   return {
     verifiedSuccess: execRes.exitCode === 0 && procAfter.running === true &&
-      (current.serviceRunning === false || (procAfter.pid !== null && current.servicePid !== procAfter.pid)),
+      (current.serviceRunning === false ||
+        (current.servicePid !== null && procAfter.pid !== null && current.servicePid !== procAfter.pid)),
     method: candidate.kind,
     commandPreview: candidate.commandPreview,
     stdout: execRes.stdout,

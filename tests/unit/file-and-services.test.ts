@@ -79,10 +79,10 @@ describe('File manager, Shizuku, and APK services', () => {
     const client = new MockDeviceClient();
     const before = await inspectShizuku(client);
     expect(before.installed).toBe(true);
-    expect(before.recommendedMethod).toBe('libshizuku');
+    expect(before.recommendedMethod).toBe('native');
     expect(before.serviceRunning).toBe(false);
 
-    const nativeCandidate = before.candidates.find((c) => c.kind === 'libshizuku' && c.available);
+    const nativeCandidate = before.candidates.find((c) => c.kind === 'native' && c.available);
     expect(nativeCandidate).toBeDefined();
 
     const started = await startShizukuService(client, nativeCandidate!);

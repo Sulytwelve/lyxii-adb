@@ -11,6 +11,7 @@ The distributed `notices.txt` includes the original license texts and package ve
 | `@yume-chan/adb` | 2.6.4 | MIT | https://github.com/yume-chan/ya-webadb |
 | `@yume-chan/adb-daemon-webusb` | 2.3.2 | MIT | https://github.com/yume-chan/ya-webadb |
 | `@yume-chan/stream-extra` | 2.6.1 | MIT | https://github.com/yume-chan/ya-webadb |
+| `@xterm/xterm` / `@xterm/addon-fit` | 6.0.0 / 0.11.0 | MIT | https://github.com/xtermjs/xterm.js |
 | `react` / `react-dom` | 19.3.1 | MIT | https://github.com/facebook/react |
 
 ## Bundled Fonts & Icons (Self-Hosted)

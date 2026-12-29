@@ -2,7 +2,7 @@ export type Locale = 'zh-CN' | 'en';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
-export type AppSection = 'overview' | 'files' | 'telemetry' | 'shizuku' | 'apps' | 'details';
+export type AppSection = 'overview' | 'files' | 'telemetry' | 'shizuku' | 'apps' | 'details' | 'terminal';
 
 export type KeyPersistenceMode = 'session' | 'persistent';
 
@@ -185,14 +185,15 @@ export interface PackageMetadata {
   primaryCpuAbi: string | null;
 }
 
-export type ShizukuMethodKind = 'libshizuku' | 'start-sh';
+export type StarterId = 'shizuku' | 'next' | 'monetsu' | 'stellar' | 'shevery';
+export type ShizukuMethodKind = 'native' | 'start-sh';
 
 export interface ShizukuStartCandidate {
+  project: StarterId;
   kind: ShizukuMethodKind;
   command: readonly string[];
   commandPreview: string;
   available: boolean;
-  reason?: string;
 }
 
 export interface ShizukuInspection {
@@ -228,7 +229,17 @@ export interface SyncWriteRequest {
   signal?: AbortSignal;
 }
 
+export interface ShellSession {
+  readonly protocol: 'shell-v2' | 'legacy';
+  readonly exited: Promise<number | undefined>;
+  read(): Promise<Uint8Array | null>;
+  write(data: Uint8Array): Promise<void>;
+  resize(rows: number, cols: number): Promise<void>;
+  close(): void;
+}
+
 export interface DeviceClient {
+  openShell(signal: AbortSignal): Promise<ShellSession>;
   readonly transportInfo: DeviceTransportInfo;
   readonly isDisconnected: boolean;
   onDisconnect(listener: () => void): () => void;

@@ -11,9 +11,10 @@ Lyxii ADB 是 [sulytwelve · Lyxii](https://lyxii.dev/zh/) 开发的浏览器端
 - **WebUSB ADB 设备连接与认证**：基于 Tango ADB 实现浏览器端原生 USB 连接、RSA 公钥认证、手机端授权引导、USB 意外断开处理、设备切换隔离、接口占用提示以及多平台 USB 驱动排查说明。
 - **可控的 RSA 密钥策略**：ADB 私钥默认仅保存在当前标签页内存中（会话级）。用户可确认后保存到本站 IndexedDB，私钥未加密。切回会话模式会删除持久副本，清除操作只作用于当前浏览器（界面明确区分「清除浏览器密钥」与「在 Android 端撤销 USB 调试授权」）。
 - **只读设备概览与原始设备详情（Raw Device Inspector）**：连接后默认仅执行只读查询，概览页展示核心硬件、内存/存储/电池与快速拖放上传（`/sdcard/Download/Lyxii_ADB/`）。独立的「设备详情」页按需懒加载标识符、系统与安全、芯片与屏幕、内存与挂载、电池与温控、网络与蓝牙、相机与传感器及本地 `BigInt` 64/128-bit 进制转换工具；严格区分原始值、计算值、权限受限、不可用与读取失败，**不内置也不联网查询任何商业硬件型号映射库**，敏感标识符默认内存遮蔽与脱敏导出，支持查看原始 ADB 输出，并提供 Google 未认证设备注册纯链接入口与用户主动触发的蓝牙设置快捷跳转。
+- **交互式 ADB 终端**。桌面可从侧栏打开，窄屏从「概览」里的「ADB 终端」进入。手动开启后，直接输入手机 Shell 命令，例如 `pwd`。切换页面会保留当前目录和正在运行的程序，结束会话或断开设备后清空终端。内置八条常用查询，含 `top` 和 `logcat`，可用 Ctrl+C 中断。在 Shell 提示符下，选择命令或确认粘贴只会填入一行，按回车执行。终端有权修改设备数据，图形界面的操作确认和用户选择不适用于手动命令。
 - **流式文件管理器与传输中心**：默认进入 `/sdcard`，支持面包屑路径与路径编辑、列表/网格视图、排序与目录搜索、多选、文件及文件夹递归流式上传与下载、新建文件夹、重命名、复制、移动、删除及受限大小的图片预览。下载优先使用 File System Access API 流式落盘，避免大文件耗尽浏览器内存；上传与目录下载遇到同名文件时提示选择「覆盖 / 跳过 / 保留两份」，单文件另存为使用浏览器原生确认。
 - **可审计的厂商遥测组件管理**：仅基于结构化、版本化、可审计的精确包名规则库进行比对检测（参考 [TelemetryCleaner](https://github.com/Eynnzerr/TelemetryCleaner) 与公开实测报告），绝不使用关键词启发式猜测、AI 风险评分或自动批量删除。支持跨厂商独立检测、按目标 Android 用户空间操作、操作前预览真实 ADB 指令、执行后重读包状态校验结果，并对 OPPO/一加/realme/vivo/iQOO 等 ROM 保护机型展示针对性说明。
-- **Shizuku 启动检查**：检查用户 0 下 `moe.shizuku.privileged.api` 的安装状态、版本与可用启动路径（自动区分 `libshizuku.so` 原生启动器与旧版 `start.sh`），通过当前 USB ADB 启动服务并展示真实命令输出与进程状态校验。
+- **Shizuku 与兼容服务**。支持 Shizuku、Shizuku-Next、MonetSU、Stellar 和 Shevery。选择项目后检查用户 0 下的安装信息和原生启动器，预览命令，点击启动后通过当前 USB ADB 执行并复查进程。原版 Shizuku 另保留需确认的旧版 `start.sh`。Shizuku 与 Next 共用包名，实际启动手机上安装的版本。Shevery 和 Shizuku 都使用 `shizuku_server`，请在应用内确认激活状态。
 - **应用管理器与安装包安装器**：支持用户应用 / 系统应用 / 已停用 / 已卸载预装应用分类浏览、APK / APKS / XAPK / 标准 ZIP APKM 流式安装（按设备 ABI、屏幕密度、语言与 SDK 自动筛选兼容 Split、支持安装前审核、命令预览、失败自动 `install-abandon` 清理、`INSTALL_FAILED_*` 诊断及 XAPK 内可选 OBB 流式推送与覆盖/跳过/取消冲突确认，暂不支持 `.aab`）、APK 提取、停用/启用、按用户卸载及恢复系统预装 APK，对系统应用修改提供额外风险确认。
 
 ## 浏览器兼容性
@@ -27,7 +28,7 @@ Lyxii ADB 是 [sulytwelve · Lyxii](https://lyxii.dev/zh/) 开发的浏览器端
 
 ## 本地开发
 
-本次验证使用 Node.js 24 和 pnpm 12。首次运行浏览器测试前执行 `pnpm exec playwright install chromium`。请分别运行下列命令，测试前先停止同一项目的 Vite 开发服务。
+本次验证使用 Node.js 26 和 pnpm 12。首次运行浏览器测试前执行 `pnpm exec playwright install chromium`。请分别运行下列命令，测试前先停止同一项目的 Vite 开发服务。
 
 ```bash
 # 安装依赖（锁定版本）
@@ -56,9 +57,12 @@ pnpm test:production
 
 # 单独选择运行。需要桌面 Chrome、测试手机、手动 WebUSB 选择和手机端授权
 pnpm test:device
+
+# 单独验证交互式终端，需要相同的手动授权
+pnpm test:device:shell
 ```
 
-普通测试不会触碰真实设备。`tests/device/read-only.mjs` 会依次读取概览、共享目录、规则匹配、Shizuku 状态和应用清单，再断开并检查 USB 句柄。它不保存截图、跟踪或设备输出。手机是否保存调试授权取决于用户在手机上的选择。
+普通测试不会触碰真实设备。`tests/device/read-only.mjs` 会依次读取概览、共享目录、规则匹配、Shizuku 状态、应用清单和设备详情，再断开并检查 USB 句柄。终端专项测试只读取概览并在 Shell 中查询 Android 版本、中断短暂等待、输出固定标记、验证切页恢复和退出。两种测试都不保存截图、跟踪或设备输出。手机是否保存调试授权取决于用户在手机上的选择。
 
 增加图标字面量后运行 `uv run scripts/subset-icons.py`。更新依赖后运行 `pnpm notices` 并审阅生成的 `public/notices.txt`。
 

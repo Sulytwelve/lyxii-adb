@@ -1,3 +1,5 @@
+import { starters } from './services/shizuku';
+import { openMockShell } from './mock-shell';
 import { AdbAppError } from './errors';
 import {
   baseNameDevicePath,
@@ -52,7 +54,8 @@ export class MockDeviceClient implements DeviceClient {
   private readonly props: Record<string, string>;
   private readonly fs = new Map<string, MockNode>();
   private readonly packages = new Map<string, MockPackage>();
-  private shizukuRunning = false;
+  private readonly runningServers = new Map<string, number>();
+  private nextServerPid = 24810;
   private installSessionSeq = 100;
   private pendingSessions = new Map<string, { files: Map<string, Uint8Array> }>();
 
@@ -225,6 +228,12 @@ export class MockDeviceClient implements DeviceClient {
       });
     }
 
+    for (const { packageName } of [starters.monetsu, starters.stellar, starters.shevery]) {
+      defaultPackages.push({
+        packageName, isSystem: false, state: 'installed', versionName: '1.0-mock', versionCode: '1',
+        apkPaths: [`/data/app/~~mock/${packageName}-abc/base.apk`],
+      });
+    }
     for (const pkg of defaultPackages) {
       this.packages.set(pkg.packageName, pkg);
     }
@@ -243,6 +252,11 @@ export class MockDeviceClient implements DeviceClient {
     if (this.disconnected) {
       throw new AdbAppError('DISCONNECTED', 'Mock device is disconnected.');
     }
+  }
+
+  async openShell(signal: AbortSignal) {
+    this.assertActive();
+    return openMockShell(this, signal);
   }
 
   async getProp(key: string): Promise<string> {
@@ -890,7 +904,8 @@ export class MockDeviceClient implements DeviceClient {
           commandPreview: preview,
         };
       }
-      if (script.includes('libshizuku.so') && this.packages.has('moe.shizuku.privileged.api')) {
+      if (Object.values(starters).some(({ packageName, binary }) =>
+        script.includes(`/${packageName}-abc/lib/arm64/${binary}`) && this.packages.has(packageName))) {
         return { stdout: 'YES\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
       }
       if (script.includes('start.sh') && this.packages.has('moe.shizuku.privileged.api')) {
@@ -901,9 +916,8 @@ export class MockDeviceClient implements DeviceClient {
 
     if (cmd === 'ps') {
       return {
-        stdout: this.shizukuRunning
-          ? 'shell        24810     1 102400  8120 0 0 S shizuku_server\n'
-          : 'system         512     1 102400  8120 0 0 S system_server\n',
+        stdout: ['system 512 1 system_server', ...Array.from(this.runningServers,
+          ([name, pid]) => `shell ${pid} 1 ${name}`)].join('\n') + '\n',
         stderr: '',
         exitCode: 0,
         protocol: 'shell-v2',
@@ -911,13 +925,14 @@ export class MockDeviceClient implements DeviceClient {
       };
     }
 
-    if (
-      (cmd && cmd.endsWith('libshizuku.so')) ||
-      (cmd === 'sh' && argv[1]?.includes('start.sh'))
-    ) {
-      this.shizukuRunning = true;
+    const starter = cmd === 'sh' && argv[1]?.includes('start.sh') ? starters.shizuku
+      : Object.values(starters).find(({ packageName, binary }) =>
+        cmd === `/data/app/~~mock/${packageName}-abc/lib/arm64/${binary}`);
+    if (starter) {
+      const pid = this.nextServerPid++;
+      this.runningServers.set(starter.process, pid);
       return {
-        stdout: 'info: shizuku_starter begin\ninfo: shizuku_server started (mock pid 24810)\ninfo: shizuku_starter exit with 0\n',
+        stdout: `info: ${starter.process} started (mock pid ${pid})\n`,
         stderr: '',
         exitCode: 0,
         protocol: 'shell-v2',

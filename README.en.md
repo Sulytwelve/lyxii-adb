@@ -11,9 +11,10 @@ Check the origin before approving USB debugging. The static host serves the page
 - **WebUSB ADB Connection & Authentication**: Native in-browser USB device selection, 2048-bit RSA authentication, phone approval guidance, unexpected USB unplug handling, safe device switching with session isolation, USB interface-busy detection, and platform troubleshooting.
 - **Controlled RSA Key Management**: Session-only in-memory keys by default; opt-in unencrypted IndexedDB storage on this origin; explicit one-click browser key clearing clearly distinguished from revoking USB debugging trust on Android.
 - **Read-Only Device Overview & Raw Device Inspector**: Overview runs strictly read-only queries and supports quick drag-and-drop uploads into `/sdcard/Download/Lyxii_ADB/`. The standalone **Device details** page lazily inspects Identifiers, System, Chip & Display, Memory & Mounts, Battery & Thermal, Network & Bluetooth, Camera & Sensors, plus an offline `BigInt` 64/128-bit ID converter. It strictly separates Raw, Derived, Restricted, Unavailable, and Read-Error states, uses zero hardware model mapping databases, masks sensitive IDs in memory only with redacted-by-default exports, shows raw ADB command provenance, provides a bare external link to Google Uncertified Device Registration, and offers an explicit user-triggered Bluetooth settings shortcut.
+- **Interactive ADB terminal**. Open it from the desktop rail or from Overview on small screens. Start explicitly and type Android shell commands such as `pwd`. The shell stays live across sections and clears on exit or disconnect. The eight built-in queries include `top` and `logcat`, which can be interrupted with Ctrl+C. At a shell prompt, presets and reviewed pastes insert one line for you to submit with Enter. Shell commands can modify device data directly. GUI confirmations and Android user selection do not apply.
 - **Streaming File Manager & Transfer Center**: Opens `/sdcard` by default with interactive breadcrumbs and editable path bar, list/grid views, sorting, directory search, multi-select, streaming file & recursive folder upload/download, create folder, rename, copy, move, delete, and bounded image preview (≤ 16 MiB). Prioritizes the File System Access API for streaming-to-disk downloads and prompts for conflicts during uploads and directory saves. A single Save As uses the native picker.
 - **Auditable OEM Telemetry Component Manager**: Uses a curated, versioned, exact-package-name ruleset (referencing [TelemetryCleaner](https://github.com/Eynnzerr/TelemetryCleaner) and public empirical reports). Strictly no keyword heuristics, no AI risk scoring, and no automated bulk deletion. Supports independent cross-vendor checks, explicit Android user targeting, ADB command preview, post-action state verification, and targeted ROM-protection notices for OPPO / OnePlus / realme / vivo / iQOO devices.
-- **Shizuku** checks user 0 for `moe.shizuku.privileged.api` installation, version metadata, and available starter paths (`libshizuku.so` on Shizuku v13.5+ vs legacy `start.sh`), executes the selected command via USB ADB, shows real stdout/stderr/exit code, and checks `shizuku_server` process status.
+- **Shizuku and compatible services**. Select Shizuku, Shizuku-Next, MonetSU, Stellar or Shevery to inspect the installed manager for user 0. Review the USB command and start it to see output and process status. The original Shizuku option also supports a separately confirmed legacy `start.sh`. Shizuku and Next share a package ID. Both use the same process name as Shevery. Verify activation in the installed app.
 - **App Manager & Bundle Installer**: Categorizes User, System, Disabled, and Uninstalled preinstalled packages; supports streaming installs of `.apk`, multi-split `.apk`, `.apks`, `.xapk`, and standard ZIP `.apkm` bundles (with ABI/DPI/locale/SDK compatibility filtering, pre-install review, command preview, automatic `pm install-abandon` cleanup, `INSTALL_FAILED_*` diagnostics, and optional streaming `.xapk` OBB transfer with Overwrite / Skip / Cancel conflict prompts; `.aab` and legacy encrypted `.apkm` are unsupported), APK extraction via ADB Sync, disable/enable, user-space uninstall, and preinstalled APK restoration with extra confirmation for system apps.
 
 ## Browser Compatibility
@@ -26,7 +27,7 @@ See [docs/device-compatibility.md](./docs/device-compatibility.md) for Windows d
 
 ## Local Development
 
-Tested with Node.js 24 and pnpm 12. Run `pnpm exec playwright install chromium` once for browser tests. Stop the project’s Vite server before running the test suite.
+Tested with Node.js 26 and pnpm 12. Run `pnpm exec playwright install chromium` once for browser tests. Stop the project’s Vite server before running the test suite.
 
 ```bash
 pnpm install --frozen-lockfile
@@ -38,9 +39,10 @@ pnpm test:e2e       # End-to-end browser verification (Playwright)
 pnpm build          # Production static bundle in dist/
 pnpm test:production # Build and check CSP, mock exclusion, requests and performance
 pnpm test:device     # Opt in separately with desktop Chrome and a test phone
+pnpm test:device:shell # Optional read-only interactive PTY check with the same approval
 ```
 
-Regular tests have no device access. The optional device script waits for manual USB selection and Android approval. It reads the overview, file listing, rule matches, Shizuku status and app list, then disconnects and checks handle release. It saves no screenshots, traces or raw device output. Android may remember debugging trust if you choose to allow it.
+Regular tests have no device access. The optional device script waits for manual USB selection and Android approval. It reads the overview, file listing, rule matches, Shizuku status, app list and device details, then disconnects and checks handle release. The separate shell check reads the overview and Android version, interrupts a short sleep, prints fixed markers and checks navigation, exit and USB release. Neither check saves screenshots, traces or raw device output. Android may remember debugging trust if you choose to allow it.
 
 After adding icon literals, run `uv run scripts/subset-icons.py`. After dependency changes run `pnpm notices` and review `public/notices.txt`. Use a dedicated origin, restrict previews and disable script injection and analytics.
 

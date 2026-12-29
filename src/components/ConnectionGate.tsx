@@ -28,6 +28,9 @@ export function ConnectionGate() {
 
   const errorExplanation = (() => {
     if (!error) return null;
+    if (error.code === 'DISCONNECTED') {
+      return { title: t.connection.errorTitle, body: t.connection.usbRecovery };
+    }
     if (error.code === 'DEVICE_BUSY') {
       return {
         title: t.connection.deviceBusyTitle,

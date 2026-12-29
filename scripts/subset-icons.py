@@ -14,7 +14,7 @@ source = root / "node_modules/@fontsource-variable/material-symbols-rounded/file
 font = TTFont(source / "material-symbols-rounded-icons-fill-normal.woff2", recalcTimestamp=False)
 chars = {glyph: chr(code) for code, glyph in font.getBestCmap().items() if code < 128}
 literals = set()
-for file in (root / "src").rglob("*.tsx"):
+for file in [*(root / "src").rglob("*.tsx"), root / "src/features/terminal/commands.ts"]:
     literals.update(re.findall(r"""['"]([a-z0-9_]+)['"]""", file.read_text(encoding="utf-8")))
 
 # GSUB ligatures share the same alphabet. Limit the substitution rules first,

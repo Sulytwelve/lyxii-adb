@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { normalizeAdbError } from '../../adb/errors';
 import {
   inspectShizuku,
-  SHIZUKU_OFFICIAL_LINKS,
+  starters,
   startShizukuService,
 } from '../../adb/services/shizuku';
 import type {
+  StarterId,
   ShizukuInspection,
   ShizukuMethodKind,
   ShizukuStartResult,
@@ -21,7 +22,10 @@ import { useAdb } from '../../state/adb-context';
 import { useSnackbar } from '../../state/snackbar-context';
 
 export function ShizukuPage() {
-  const { t } = useI18n();
+  const { t, fmt } = useI18n();
+  const [project, setProject] = useState<StarterId>('shizuku');
+  const target = starters[project];
+  const labels = { name: target.name, pkg: target.packageName, binary: target.binary };
   const { client, overview } = useAdb();
   const { showSnackbar } = useSnackbar();
 
@@ -38,7 +42,7 @@ export function ShizukuPage() {
     const seq = ++sequence.current;
     setLoading(true);
     try {
-      const result = await inspectShizuku(client);
+      const result = await inspectShizuku(client, project);
       if (seq !== sequence.current) return;
       setInspection(result);
       setSelectedMethod((prev) => {
@@ -54,7 +58,7 @@ export function ShizukuPage() {
     } finally {
       if (seq === sequence.current) setLoading(false);
     }
-  }, [client, showSnackbar]);
+  }, [client, project, showSnackbar]);
 
   const sessionId = client?.transportInfo.sessionId ?? null;
   useEffect(() => {
@@ -72,15 +76,18 @@ export function ShizukuPage() {
     inspection?.candidates.find((c) => c.kind === selectedMethod && c.available) ?? null;
 
   const handleStart = async () => {
-    if (!activeCandidate) return;
+    if (!activeCandidate || starting || loading || activeCandidate.project !== project) return;
+    const seq = sequence.current;
     setConfirmScript(false);
     setStartResult(null);
     setStarting(true);
     try {
       const res = await startShizukuService(client, activeCandidate);
+      if (seq !== sequence.current) return;
       setStartResult(res);
       await runInspect();
     } catch (err) {
+      if (seq !== sequence.current) return;
       showSnackbar(normalizeAdbError(err).message, 'error');
     } finally {
       setStarting(false);
@@ -104,6 +111,31 @@ export function ShizukuPage() {
 
   return (
     <div className="page-container" data-testid="shizuku-page">
+      <section className="starter-picker">
+        <div role="group" aria-label={t.shizuku.choose}>
+          {(Object.keys(starters) as StarterId[]).map(id => (
+            <button type="button" key={id} data-testid={'starter-' + id}
+              aria-pressed={id === project} disabled={starting}
+              onClick={() => {
+                if (id === project) return;
+                sequence.current++;
+                setInspection(null);
+                setStartResult(null);
+                setSelectedMethod(null);
+                setLoading(true);
+                setProject(id);
+              }}>
+              {id === project && <Icon name="check" size={18} />}
+              {starters[id].name}
+            </button>
+          ))}
+        </div>
+        <p className="md-body-small">
+          {project === 'shizuku' || project === 'next'
+            ? t.shizuku.sharedPackage
+            : fmt(t.shizuku.usbGuide, labels)}
+        </p>
+      </section>
       <Dialog open={confirmScript} title={t.shizuku.methodScriptTitle} onClose={() => setConfirmScript(false)}
         footer={<>
           <Button variant="text" onClick={() => setConfirmScript(false)}>{t.common.cancel}</Button>
@@ -129,11 +161,11 @@ export function ShizukuPage() {
       ) : inspection && !inspection.installed ? (
         <section className="m3-tile m3-tile--surface-high m3-tile--hero" style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-            <h2 className="md-headline-medium">{t.shizuku.notInstalledTitle}</h2>
+            <h2 className="md-headline-medium">{fmt(t.shizuku.notInstalledTitle, labels)}</h2>
             <IconButton icon="refresh" label={t.common.refresh} tonal onClick={() => void runInspect()} />
           </div>
           <p className="md-body-medium" style={{ margin: 0 }}>
-            {t.shizuku.notInstalledDesc}
+            {fmt(t.shizuku.notInstalledDesc, labels)}
           </p>
         </section>
       ) : inspection ? (
@@ -164,7 +196,7 @@ export function ShizukuPage() {
               <div className="shizuku-hero__info">
                 <div className="shizuku-hero__title-row">
                   <h2 className="md-display-sm" style={{ color: 'inherit' }}>
-                    Shizuku
+                    {target.name}
                   </h2>
                   <span
                     className={`chip chip--pill ${
@@ -209,6 +241,10 @@ export function ShizukuPage() {
                   <span aria-hidden="true">·</span>
                   <span>User 0</span>
                 </div>
+                <div className="shizuku-hero__meta md-body-small">
+                  <code>{target.process}</code>
+                  {target.process === 'shizuku_server' && <span>{t.shizuku.sharedProcess}</span>}
+                </div>
                 {inspection.apkPath ? (
                   <div className="shizuku-hero__path mono md-label-small">
                     {inspection.apkPath}
@@ -236,7 +272,7 @@ export function ShizukuPage() {
                 onClick={() => activeCandidate?.kind === 'start-sh' ? setConfirmScript(true) : void handleStart()}
                 data-testid="shizuku-start-btn"
               >
-                {starting ? t.shizuku.startingBtn : t.shizuku.startBtn}
+                {starting ? t.shizuku.startingBtn : fmt(t.shizuku.startBtn, labels)}
               </Button>
             </div>
           </section>
@@ -275,16 +311,16 @@ export function ShizukuPage() {
                       />
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                         <strong className="md-title-small">
-                          {cand.kind === 'libshizuku'
-                            ? t.shizuku.methodNativeTitle
+                          {cand.kind === 'native'
+                            ? fmt(t.shizuku.methodNativeTitle, labels)
                             : t.shizuku.methodScriptTitle}
                         </strong>
                         <span className="md-body-small" style={{ color: 'inherit', opacity: 0.86 }}>
                           {cand.available
-                            ? cand.kind === 'libshizuku'
-                              ? t.shizuku.methodNativeDesc
+                            ? cand.kind === 'native'
+                              ? fmt(t.shizuku.methodNativeDesc, labels)
                               : t.shizuku.methodScriptDesc
-                            : `${t.shizuku.methodUnavailable}${cand.reason ? ` — ${cand.reason}` : ''}`}
+                            : t.shizuku.methodUnavailable}
                         </span>
                       </div>
                     </label>
@@ -321,7 +357,7 @@ export function ShizukuPage() {
               ) : (
                 <div className="m3-tile" style={{ padding: '18px 20px' }}>
                   <p className="md-body-small" style={{ margin: 0 }}>
-                    {t.shizuku.subtitle}
+                    {fmt(t.shizuku.subtitle, labels)}
                   </p>
                 </div>
               )}
@@ -345,31 +381,31 @@ export function ShizukuPage() {
           <span className="md-title-small">{t.shizuku.officialLinksTitle}</span>
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
             <a
-              href={SHIZUKU_OFFICIAL_LINKS.releases}
+              href={target.repo + '/releases'}
               target="_blank"
               rel="noopener noreferrer"
               className="md-btn md-btn--tonal md-btn--sm"
             >
               <Icon name="download" size={16} />
-              {t.shizuku.linkReleases}
+              {fmt(t.shizuku.linkReleases, labels)}
             </a>
-            <a
-              href={SHIZUKU_OFFICIAL_LINKS.setupGuide}
+            {project === 'shizuku' && <a
+              href="https://shizuku.rikka.app/guide/setup/"
               target="_blank"
               rel="noopener noreferrer"
               className="md-btn md-btn--surface md-btn--sm"
             >
               <Icon name="menu_book" size={16} />
               {t.shizuku.linkGuide}
-            </a>
+            </a>}
             <a
-              href={SHIZUKU_OFFICIAL_LINKS.repo}
+              href={target.repo}
               target="_blank"
               rel="noopener noreferrer"
               className="md-btn md-btn--surface md-btn--sm"
             >
               <Icon name="code" size={16} />
-              {t.shizuku.linkRepo}
+              {fmt(t.shizuku.linkRepo, labels)}
             </a>
           </div>
         </div>

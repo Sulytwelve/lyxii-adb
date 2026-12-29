@@ -70,6 +70,36 @@ describe('Package and starter safety', () => {
     await expect(startShizukuService(client, { ...candidates[0]!, command: ['unknown'] })).rejects.toThrow();
   });
 
+  it('never executes a library under a different package or reuses a legacy script for forks', async () => {
+    const client = new MockDeviceClient();
+    const { candidates } = await inspectShizuku(client, 'stellar');
+    expect(candidates).toHaveLength(1);
+    const exec = client.exec.bind(client);
+    const calls = vi.spyOn(client, 'exec').mockImplementation(async args => {
+      const res = await exec(args);
+      if (args[1] === 'path') return { ...res, stdout: 'package:/data/app/~~mock/com.hamondev.shevery-abc/base.apk' };
+      return res;
+    });
+    await expect(startShizukuService(client, candidates[0]!)).rejects.toThrow();
+    expect(calls.mock.calls.some(([argv]) => argv[0]?.startsWith('/data/'))).toBe(false);
+    expect((await inspectShizuku(client, 'next')).startScriptPath).toBeNull();
+  });
+
+  it('does not claim a new process when the pre-start PID was unavailable', async () => {
+    const client = new MockDeviceClient();
+    const { candidates } = await inspectShizuku(client, 'monetsu');
+    const exec = client.exec.bind(client);
+    let started = false;
+    client.exec = async args => {
+      if (args[0] === 'ps' && !started) throw new Error('ps unavailable');
+      if (args[0]?.endsWith('libmonetsu.so')) started = true;
+      return exec(args);
+    };
+    const result = await startShizukuService(client, candidates[0]!);
+    expect(result.serviceRunningAfter).toBe(true);
+    expect(result.verifiedSuccess).toBe(false);
+  });
+
   it('keeps unsupported uninstall actions out of unverified rules', () => {
     for (const rule of TELEMETRY_RULE_CATALOG.rules) {
       if (['verified_disable_only', 'unverified'].includes(rule.verificationStatus)) {

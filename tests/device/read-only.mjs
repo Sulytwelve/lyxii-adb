@@ -1,7 +1,58 @@
 // Opt-in only. Never enable traces, screenshots or raw error logs for this test.
 import { withBuild } from '../preview.mjs';
 
+const shellOnly = process.argv.includes('--shell');
 let step = 'local production preview';
+
+async function checkTerminal(page) {
+  step = 'start interactive PTY';
+  await page.getByTestId('overview-open-terminal-btn').click();
+  await page.getByTestId('terminal-start').click();
+  const rows = page.locator('.xterm-rows');
+  await rows.waitFor();
+  await page.waitForFunction(() => /[$#]\s*$/.test(document.querySelector('.xterm-rows')?.textContent ?? ''));
+  const input = page.locator('.xterm-helper-textarea');
+  const send = async text => {
+    await input.focus();
+    await page.keyboard.type(text);
+    await page.keyboard.press('Enter');
+  };
+  const waitOutput = (text, timeout = 10000) => page.waitForFunction(
+    marker => document.querySelector('.xterm-rows')?.textContent?.includes(marker), text, { timeout },
+  );
+  step = 'version command from library';
+  await page.getByTestId('shell-library').click();
+  await page.getByTestId('shell-cmd-version').click();
+  await waitOutput('getprop ro.build.version.release');
+  await input.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => [...document.querySelectorAll('.xterm-rows > div')]
+    .some(row => /^\d[\w.-]*$/.test(row.textContent?.trim() ?? '')));
+  console.log('PASS shell prompt and version query');
+
+  // The echoed input includes quotes, so only actual output can match the marker.
+  step = 'PTY interrupt';
+  await send('sleep 10');
+  await waitOutput('sleep 10');
+  await page.waitForTimeout(450);
+  await page.getByTestId('shell-interrupt').click();
+  await send("echo lyxii-'interrupted'");
+  await waitOutput('lyxii-interrupted', 5000);
+  console.log('PASS Ctrl+C and next command');
+
+  step = 'resume shell from compact overview';
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId('terminal-mobile-back-btn').click();
+  await page.getByTestId('overview-open-terminal-btn').click();
+  await waitOutput('lyxii-interrupted');
+  await send("echo lyxii-'resumed'");
+  await waitOutput('lyxii-resumed');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await send('exit');
+  await page.locator('[data-testid="terminal-page"][data-phase="ended"]').waitFor();
+  if (await rows.count()) throw new Error();
+  console.log('PASS resize, navigation, resume and shell exit');
+}
 try {
   await withBuild(async (browser, url) => {
     const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1280, height: 800 } });
@@ -17,7 +68,8 @@ try {
     await page.getByTestId('connect-usb-btn').click();
     await page.getByTestId('overview-drop-zone').waitFor({ timeout: 240_000 });
     console.log('PASS overview');
-    for (const [label, button, result] of [
+    if (shellOnly) await checkTerminal(page);
+    else for (const [label, button, result] of [
       ['shared storage', '文件管理', page.locator('.fm-row').first().or(page.getByText('此目录为空', { exact: true }))],
       ['rule scan', '遥测组件', page.getByTestId('scan-version')],
       ['Shizuku inspection', 'Shizuku 启动', page.getByTestId('shizuku-service-badge').or(page.getByText('设备上未检测到 Shizuku', { exact: true }))],

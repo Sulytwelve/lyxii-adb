@@ -37,7 +37,7 @@ src/
 ├── state/                    # React contexts: theme, snackbar, adb session, transfer center
 ├── i18n/                     # Unified zh-CN and en dictionaries
 ├── components/               # Bespoke Material 3 Expressive primitives & shell chrome
-└── features/                 # Overview, Details (Raw Inspector), File Manager, Telemetry, Shizuku, App Manager
+└── features/                 # Overview, Details (Raw Inspector), File Manager, Telemetry, Shizuku, App Manager, Terminal
 ```
 
 ## Session Isolation & Disconnect Safety
@@ -53,12 +53,27 @@ The credential store serializes local changes and waits for IndexedDB writes to 
 - Uploads use `File.stream()` or chunked Blob slices, a byte-counting stream and Tango Sync. A temporary sibling is checked for size before rename. Conflicts support skip, overwrite or keep both. Directory metadata and browser handles remain in memory during a batch.
 - Downloads use writable file handles or a directory picker. The reader waits for each write and rejects changed sizes before closing. The memory fallback is limited to one file of up to 128 MiB. Image previews use a separate 16 MiB encoded limit and revoke their Blob URLs.
 - Package installation supports single/multi `.apk` files and standard ZIP `.apks`, `.xapk`, and `.apkm` bundles (`.aab` and legacy encrypted `.apkm` are rejected). `StreamingZipReader` reads only the EOCD and Central Directory up front, inspects `STORE`-packed inner APKs via zero-copy `Blob.slice()`, and streams selected compatible splits through native `DecompressionStream('deflate-raw')` into `pm install-create`, `pm install-write`, and `pm install-commit` with bounded zip-bomb and CRC-32 checks. Abandonment is best effort on error or cancellation before commit. Optional `.xapk` OBB files stream via staged atomic Sync writes after APK commit, with Overwrite / Skip / Cancel conflict handling only (no auto-rename).
+- `TerminalPage` lives under the current device session and stays mounted while its PTY is open. It lazily imports xterm.js and FitAddon. `DeviceClient.openShell` opens a dedicated Tango shell v2 PTY with window size updates, or a legacy PTY without remote resizing or exit status. Byte input is separate from the escaped argument-based command API. Output is read one chunk at a time with parser backpressure. Local per-terminal styles use constructed stylesheets under the existing CSP. The test device only interprets a small set of simulated commands in memory.
 - Raw Device Inspector (`DeviceDetailsPage`) loads 7 read-only ADB groups lazily per tab plus an offline `BigInt` 64/128-bit converter. It uses a 5-state provenance model (`raw`, `derived`, `restricted`, `unsupported`, `error`), maintains zero hardware model lookup databases, masks sensitive identifiers by default in memory only, and redacts exports unless explicitly opted in.
 - The application requests a package inventory for one user and verifies changes against a fresh query. Empty or denied responses that cannot establish state are errors. Shizuku inspection is a separate owner-profile operation.
 
+### USB service starters
+
+The selected project supplies fixed package, binary and process names. Resolve the installed APK for Android user 0, check the executable in its ABI directory, then recheck it before starting. The links below point to upstream USB command definitions.
+
+| Project | Package | Native starter | Process |
+| --- | --- | --- | --- |
+| [Shizuku](https://shizuku.rikka.app/guide/setup/) | `moe.shizuku.privileged.api` | `libshizuku.so` | `shizuku_server` |
+| [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next/blob/27e261b58e019659eda02f48ce89ac27d2b3e67e/manager/src/main/java/moe/shizuku/manager/starter/Starter.kt) | `moe.shizuku.privileged.api` | `libshizuku.so` | `shizuku_server` |
+| [MonetSU](https://github.com/monetcarlos2026/MonetSU/blob/dcad3593bd1bfe11f3107bc7eff620e8c741a2ea/manager/src/main/java/com/monetcarlos/monetsu/manager/starter/Starter.kt) | `com.monetcarlos.monetsu` | `libmonetsu.so` | `monetsu_server` |
+| [Stellar](https://github.com/roro2239/Stellar/blob/bf1e06b7e97b7a4dbc939f0aae64b4db5a3220d5/manager/src/main/kotlin/roro/stellar/manager/startup/command/Starter.kt) | `roro.stellar.manager` | `libstellar.so` | `stellar_server` |
+| [Shevery](https://github.com/HmnDev-Tech/shevery/blob/b828865f67efc5e2c269fccc855ac24bdf8f720c/manager/src/main/java/moe/shizuku/manager/starter/Starter.kt) | `com.hamondev.shevery` | `libshizuku.so` | `shizuku_server` |
+
+A shared ID cannot identify a particular build. A new PID after a successful command indicates a process started. Verify actual service availability in the installed manager.
+
 ## Material 3 Expressive Design System
 
-The interface uses CSS tokens, React components and browser-native dialogs and popovers. The device workspace uses a rail and a rounded canvas above 760 CSS pixels, with `Device details` as the 6th desktop rail destination. Narrow layouts (`<= 760px`) keep the bottom navigation bar strictly at 5 destinations and enter `Device details` from the Overview Hero with an explicit return control. The workspace container also responds to the rail's expanded width.
+The interface uses CSS tokens, React components and browser-native dialogs and popovers. The device workspace uses a rail and a rounded canvas above 760 CSS pixels. Narrow layouts (`<= 760px`) keep five bottom destinations and open Device details and Terminal from Overview with an explicit return control. The workspace container also responds to the rail's expanded width.
 
 Design references include [Google Design’s Expressive research](https://design.google/library/expressive-material-design-google-research) and [adaptive navigation](https://developer.android.com/develop/ui/compose/layouts/adaptive/build-adaptive-navigation).
 

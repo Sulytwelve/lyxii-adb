@@ -5,6 +5,7 @@ import { NavigationRail } from './components/NavigationRail';
 import { SnackbarHost } from './components/SnackbarHost';
 import { TopAppBar } from './components/TopAppBar';
 import { TransferDrawer } from './components/TransferDrawer';
+import { TerminalPage } from './features/terminal/TerminalPage';
 import { AppManagerPage } from './features/apps/AppManagerPage';
 import { DeviceDetailsPage } from './features/details/DeviceDetailsPage';
 import { FileManagerPage } from './features/files/FileManagerPage';
@@ -31,6 +32,7 @@ function WorkspaceShell() {
   const { drawerOpen, activeCount, setDrawerOpen } = useTransfers();
   const { t } = useI18n();
   const [activeSection, setActiveSection] = useState<AppSection>('overview');
+  const [shellRunning, setShellRunning] = useState(false);
   const [railExpanded, setRailExpanded] = useState(false);
   const prevSectionRef = useRef<AppSection>(activeSection);
 
@@ -62,6 +64,7 @@ function WorkspaceShell() {
           activeSection={activeSection}
           onSelectSection={setActiveSection}
           expanded={railExpanded}
+          shellRunning={shellRunning}
           onToggleExpand={() => setRailExpanded((prev) => !prev)}
         />
       )}
@@ -69,21 +72,25 @@ function WorkspaceShell() {
       <div className="app-main">
         <div className="workspace-frame">
           <TopAppBar activeSection={activeSection} />
-          <main className="workspace-body" key={activeSection}>
+          {isConnected && (
+            <TerminalPage active={activeSection === 'terminal'} client={client}
+              onNavigate={setActiveSection} onRunning={setShellRunning} />
+          )}
+          {activeSection !== 'terminal' && <main className="workspace-body" key={activeSection}>
             {!isConnected ? (
               <ConnectionGate />
             ) : activeSection === 'overview' ? (
-              <OverviewPage onNavigate={setActiveSection} />
+              <OverviewPage onNavigate={setActiveSection} shellRunning={shellRunning} />
             ) : activeSection === 'details' ? (
               <DeviceDetailsPage key={selectedUserId} onNavigate={setActiveSection} />
             ) : activeSection === 'files' ? (
               <FileManagerPage />
             ) : !overview ? (
-              <OverviewPage onNavigate={setActiveSection} />
+              <OverviewPage onNavigate={setActiveSection} shellRunning={shellRunning} />
             ) : selectedUserId < 0 && activeSection !== 'shizuku' ? (
               <div className="page-container">
                 <p className="notice-banner notice-banner--warning" role="alert">{t.apps.userUnknown}</p>
-                <OverviewPage onNavigate={setActiveSection} />
+                <OverviewPage onNavigate={setActiveSection} shellRunning={shellRunning} />
               </div>
             ) : activeSection === 'telemetry' ? (
               <TelemetryPage key={selectedUserId} onNavigate={setActiveSection} />
@@ -92,7 +99,7 @@ function WorkspaceShell() {
             ) : (
               <AppManagerPage key={selectedUserId} />
             )}
-          </main>
+          </main>}
         </div>
       </div>
 

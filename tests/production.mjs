@@ -10,12 +10,12 @@ for (const file of assets) {
   assert.doesNotMatch(file, /\.map$|mock-client/i);
   if (!file.endsWith('.js')) continue;
   const js = readFileSync('dist/assets/' + file, 'utf8');
-  if (/MockTest-13|MOCK-TEST|connect-mock-btn|connectMockDevice|mock-client|测试模拟设备|[A-Z]:\\(?:Users|Develop)\\|BEGIN .*PRIVATE KEY/i.test(js)) {
+  if (/MockShell|MockTest-13|MOCK-TEST|connect-mock-btn|connectMockDevice|mock-client|测试模拟设备|[A-Z]:\\(?:Users|Develop)\\|BEGIN .*PRIVATE KEY/i.test(js)) {
     throw new Error('Unexpected fixture, path or secret in ' + file);
   }
 }
 const notices = readFileSync('dist/notices.txt', 'utf8');
-for (const credit of ['BSD 2-Clause', 'Apache License', 'SIL OPEN FONT LICENSE', 'Eynnzerr', 'Meta Platforms', 'Simon Chan']) {
+for (const credit of ['BSD 2-Clause', 'Apache License', 'SIL OPEN FONT LICENSE', 'Eynnzerr', 'Meta Platforms', 'Simon Chan', '@xterm/xterm', '@xterm/addon-fit']) {
   assert.ok(notices.toLowerCase().includes(credit.toLowerCase()), credit);
 }
 
@@ -60,6 +60,44 @@ await withBuild(async (browser, url) => {
     console.log({ width, ...stats });
     assert.deepEqual(errors, []);
     assert.ok(stats.lcp > 0 && stats.cls < 0.1);
+    assert.equal(await page.evaluate(() => performance.getEntriesByType('resource')
+      .some(entry => entry.name.includes('/assets/emulator-'))), false);
+    if (width === 1440) {
+      // Exercise the actual lazy chunk with a local byte stream under the Pages CSP.
+      const chunk = assets.find(file => /^emulator-.*\.js$/.test(file));
+      const style = assets.find(file => /^emulator-.*\.css$/.test(file));
+      assert.ok(chunk && style);
+      await page.addStyleTag({ url: '/assets/' + style });
+      const rendered = await page.evaluate(async file => {
+        const { mountTerminal } = await import('/assets/' + file);
+        const before = document.adoptedStyleSheets.length;
+        const host = document.createElement('div');
+        Object.assign(host.style, { width: '590px', height: '300px' });
+        document.body.append(host);
+        const controller = new AbortController();
+        const sizes = [];
+        const chunks = [new TextEncoder().encode(
+          '\x1b[32mready\x1b[0m\x1b]8;;https://example.org\x07link\x1b]8;;\x07\x1b]52;c;dGVzdA==\x07'
+        )];
+        const terminal = mountTerminal({
+          host, signal: controller.signal, onError: () => { throw new Error('terminal error'); },
+          onResize: (cols, rows) => sizes.push([cols, rows]),
+          shell: { read: async () => chunks.shift(), resize: async () => {}, exited: Promise.resolve(0) },
+        });
+        terminal.fit();
+        await terminal.pump();
+        host.style.width = '320px';
+        terminal.fit();
+        await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const ok = host.querySelector('.xterm-rows').textContent.includes('readylink')
+          && !host.querySelector('a') && sizes[0][0] > sizes.at(-1)[0] && sizes[0][1] > 5;
+        controller.abort();
+        return ok && host.childElementCount === 0 && document.adoptedStyleSheets.length === before;
+      }, chunk);
+      assert.deepEqual(errors, []);
+      assert.ok(rendered);
+      console.log('PASS lazy terminal, CSP, ANSI, resize and cleanup');
+    }
     await page.close();
   }
 });

@@ -9,6 +9,7 @@ interface NavigationRailProps {
   activeSection: AppSection;
   onSelectSection: (section: AppSection) => void;
   expanded: boolean;
+  shellRunning: boolean;
   onToggleExpand: () => void;
 }
 
@@ -19,12 +20,14 @@ const NAV_ITEMS: ReadonlyArray<{ id: AppSection; icon: string; desktopOnly?: boo
   { id: 'shizuku', icon: 'bolt' },
   { id: 'apps', icon: 'apps' },
   { id: 'details', icon: 'developer_board', desktopOnly: true },
+  { id: 'terminal', icon: 'terminal', desktopOnly: true },
 ];
 
 export function NavigationRail({
   activeSection,
   onSelectSection,
   expanded,
+  shellRunning,
   onToggleExpand,
 }: NavigationRailProps) {
   const { t, fmt } = useI18n();
@@ -59,7 +62,7 @@ export function NavigationRail({
       <div className="nav-rail__items">
         {NAV_ITEMS.map((item, index) => {
           const active = activeSection === item.id;
-          const mobileParentActive = item.id === 'overview' && activeSection === 'details';
+          const mobileParentActive = item.id === 'overview' && (activeSection === 'details' || activeSection === 'terminal');
           return (
             <button
               key={item.id}
@@ -73,7 +76,7 @@ export function NavigationRail({
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectSection(item.id)}
             >
-              <span className="nav-rail__item-pill">
+              <span className="nav-rail__item-pill" data-running={item.id === 'terminal' && shellRunning || undefined}>
                 <Icon name={item.icon} size={22} filled={active || mobileParentActive} />
               </span>
               <span className="nav-rail__label">{t.nav[item.id]}</span>

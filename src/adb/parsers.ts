@@ -274,15 +274,15 @@ export function abiToLibDir(abi: string | null): string[] {
   }
 }
 
-export function parseShizukuProcessOutput(output: string): { running: boolean; pid: string | null } {
+export function parseShizukuProcessOutput(output: string, processName = 'shizuku_server'): { running: boolean; pid: string | null } {
   const lines = output
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter((line) => line.length > 0);
 
   for (const line of lines) {
-    if (/(?:^|\s)shizuku_server$/.test(line)) {
-      const cols = line.split(/\s+/);
+    const cols = line.split(/\s+/);
+    if (cols.at(-1) === processName) {
       // Typical ps -A columns: USER PID PPID ... NAME
       if (cols.length >= 2 && /^\d+$/.test(cols[1] ?? '')) {
         return { running: true, pid: cols[1] ?? null };

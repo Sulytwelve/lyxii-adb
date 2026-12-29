@@ -11,9 +11,9 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     await page.getByTestId('connect-mock-btn').click();
     await page.getByTestId('overview-drop-zone').waitFor();
 
-    // 1. Desktop has 6th Navigation Rail destination for Device Details
+    // 1. Desktop has a Navigation Rail destination for Device Details
     const nav = page.getByRole('navigation', { name: 'Primary navigation' });
-    await expect(nav.locator('.nav-rail__items > button:visible')).toHaveCount(6);
+    await expect(nav.locator('.nav-rail__items > button:visible')).toHaveCount(7);
     await nav.getByRole('button', { name: /Details|设备详情/ }).click();
     await expect(page.getByTestId('details-page')).toBeVisible();
 
@@ -119,7 +119,7 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     await page.getByTestId('connect-mock-btn').click();
     await page.getByTestId('overview-drop-zone').waitFor();
 
-    // Mobile bottom bar must stay strictly 5 visible items (desktop-only 6th item hidden, no More popover)
+    // Mobile bottom bar must stay strictly 5 visible items (desktop-only items hidden, no More popover)
     const nav = page.getByRole('navigation', { name: 'Primary navigation' });
     await expect(nav.locator('.nav-rail__items > button:visible')).toHaveCount(5);
 
