@@ -136,7 +136,10 @@ export function InstallBundleDialog({
 
   const handleAnalyzeFiles = useCallback(
     async (files: File[]) => {
-      if (files.length === 0) return;
+      if (files.length === 0 || abortRef.current) return;
+      setAllowDowngrade(false);
+      setAllowTestPackages(false);
+      setBypassLowTargetSdk(false);
       const seq = ++analyzeSeqRef.current;
       setAnalyzing(true);
       setAnalyzeError(null);
@@ -146,7 +149,7 @@ export function InstallBundleDialog({
       setProgress(null);
 
       try {
-        const profile = await queryDeviceInstallProfile(client, overview);
+        const profile = await queryDeviceInstallProfile(client, overview, userId);
         if (seq !== analyzeSeqRef.current) return;
         setDeviceProfile(profile);
 
@@ -157,9 +160,6 @@ export function InstallBundleDialog({
           new Set(analyzed.splits.filter((s) => s.selectedByDefault).map((s) => s.id)),
         );
         setInstallObbs(analyzed.obbs.length > 0);
-        setBypassLowTargetSdk(
-          analyzed.issues.some((i) => i.code === 'LOW_TARGET_SDK_ANDROID_14'),
-        );
       } catch (err) {
         if (seq !== analyzeSeqRef.current) return;
         setAnalyzeError(normalizeAdbError(err).message);
@@ -169,7 +169,7 @@ export function InstallBundleDialog({
         }
       }
     },
-    [client, overview],
+    [client, overview, userId],
   );
 
   useEffect(() => {
@@ -316,6 +316,8 @@ export function InstallBundleDialog({
         return t.apps.installFailInvalidApk;
       case 'VERIFICATION_FAILURE':
         return t.apps.installFailVerification;
+      case 'INSTALL_COMMIT_UNKNOWN':
+        return t.apps.installCommitUnknown;
       case 'ABORTED':
         return t.apps.installFailAborted;
       default:
@@ -334,6 +336,7 @@ export function InstallBundleDialog({
   };
 
   const handleStartInstall = async () => {
+    if (installFailure?.code === 'INSTALL_COMMIT_UNKNOWN') return;
     if (!bundle || abortRef.current || selectedSplits.length === 0 || bundle.hasBlockingError) return;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -375,8 +378,16 @@ export function InstallBundleDialog({
         setPartialResult(result);
       }
     } catch (err) {
-      if (abortRef.current !== controller) return;
       const norm = normalizeAdbError(err);
+      if (norm.code === 'INSTALL_COMMIT_UNKNOWN') {
+        // Disconnect may already have unmounted this dialog.
+        showSnackbar(t.apps.installCommitUnknown, 'error');
+        if (abortRef.current === controller) {
+          setInstallFailure({ code: norm.code, rawCode: null, rawOutput: norm.detail ?? '' });
+        }
+        return;
+      }
+      if (abortRef.current !== controller) return;
       if (norm.code === 'ABORTED') {
         setInstallFailure({ code: 'ABORTED', rawCode: null, rawOutput: norm.message });
       } else {
@@ -459,7 +470,7 @@ export function InstallBundleDialog({
     !installing &&
     !bundle?.hasBlockingError &&
     selectedSplits.length > 0 &&
-    !partialResult;
+    !partialResult && installFailure?.code !== 'INSTALL_COMMIT_UNKNOWN';
 
   return (
     <>
@@ -483,7 +494,7 @@ export function InstallBundleDialog({
                 }
               }}
             >
-              {partialResult ? t.common.close : t.common.cancel}
+              {!installing && (partialResult || installFailure?.code === 'INSTALL_COMMIT_UNKNOWN') ? t.common.close : t.common.cancel}
             </Button>
             {partialResult && obbAvailable ? (
               <Button
@@ -872,7 +883,7 @@ export function InstallBundleDialog({
             <Icon name="error" size={20} filled />
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0, flex: 1 }}>
               <strong className="md-title-small">
-                {t.apps.installFailTitle}
+                {installFailure.code === 'INSTALL_COMMIT_UNKNOWN' ? t.apps.installUnknownTitle : t.apps.installFailTitle}
                 {installFailure.rawCode ? ` · ${installFailure.rawCode}` : ''}
               </strong>
               <span className="md-body-small" style={{ color: 'inherit' }}>

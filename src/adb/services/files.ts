@@ -250,6 +250,14 @@ function checkCommand(result: { exitCode: number | null; stdout: string; stderr:
   }
 }
 
+export function checkUploadDestination(current: FileEntry | null, expected: FileEntry | null) {
+  if (!expected && !current) return;
+  if (expected?.type !== 'file' || current?.type !== 'file' ||
+      current.size !== expected.size || current.mtime !== expected.mtime) {
+    throw new AdbAppError('ALREADY_EXISTS', 'Destination changed during transfer.');
+  }
+}
+
 export function previewCreateFolderCommand(parentDir: string, folderName: string): string {
   const target = joinDevicePath(parentDir, folderName);
   return `adb shell ${buildShellCommand(['mkdir', '-p', '--', target])}`;
@@ -304,30 +312,41 @@ export async function renameEntry(
   return target;
 }
 
-export function previewDeleteCommand(paths: readonly string[]): string {
-  const normalized = paths.map((p) => normalizeDevicePath(p));
-  return `adb shell ${buildShellCommand(['rm', '-rf', '--', ...normalized])}`;
+function deleteCommands(entries: readonly FileEntry[]): string[][] {
+  const files: string[] = [];
+  const directories: string[] = [];
+  for (const entry of entries) {
+    const path = normalizeDevicePath(entry.path);
+    (entry.type === 'directory' ? directories : files).push(path);
+  }
+  const commands: string[][] = [];
+  if (files.length) commands.push(['rm', '-f', '--', ...files]);
+  if (directories.length) commands.push(['rm', '-rf', '--', ...directories]);
+  return commands;
 }
 
-export async function deleteEntries(
-  client: DeviceClient,
-  paths: readonly string[],
-): Promise<void> {
-  const normalized = paths.map((p) => normalizeDevicePath(p));
-  for (const p of normalized) {
-    await checkDirectory(client, parentDevicePath(p));
-    if (isProtectedStorageRoot(p)) {
-      throw new AdbAppError(
-        'PERMISSION_DENIED',
-        `Refusing to delete protected path: ${p}`,
-      );
+export function previewDeleteCommand(entries: readonly FileEntry[]): string {
+  return deleteCommands(entries).map(argv => `adb shell ${buildShellCommand(argv)}`).join('\n');
+}
+
+export async function deleteEntries(client: DeviceClient, entries: readonly FileEntry[]): Promise<void> {
+  // Check every selection before the first mutation. A file must never authorize recursive deletion.
+  for (const entry of entries) {
+    if (isProtectedStorageRoot(entry.path)) {
+      throw new AdbAppError('PERMISSION_DENIED', `Refusing to delete protected path: ${entry.path}`);
+    }
+    if (entry.path !== normalizeDevicePath(entry.path) || entry.name !== baseNameDevicePath(entry.path)) {
+      throw new AdbAppError('INVALID_PATH', 'Ambiguous deletion target.');
+    }
+    await checkDirectory(client, parentDevicePath(entry.path));
+    const current = await client.stat(entry.path);
+    if (current?.type !== entry.type || current.size !== entry.size || current.mtime !== entry.mtime) {
+      throw new AdbAppError('INVALID_PATH', 'Deletion target changed. Refresh and select it again.');
     }
   }
-  if (normalized.length === 0) {
-    return;
+  for (const argv of deleteCommands(entries)) {
+    checkCommand(await client.exec(argv));
   }
-  const res = await client.exec(['rm', '-rf', '--', ...normalized]);
-  checkCommand(res);
 }
 
 export function previewCopyOrMoveCommand(
@@ -606,13 +625,11 @@ export async function uploadItemsToDevice(
       if (staged?.type !== 'file' || staged.size !== item.file.size) {
         throw new AdbAppError('COMMAND_FAILED', 'Incomplete upload.');
       }
-      if (destination && (!overwrite || destination.type !== 'file' ||
-          destination.size !== existing?.size || destination.mtime !== existing.mtime)) {
-        throw new AdbAppError('ALREADY_EXISTS', 'Destination changed during upload.');
-      }
+      checkUploadDestination(destination, overwrite ? existing : null);
       progress.signal.throwIfAborted();
       checkCommand(await client.exec(['mv', overwrite ? '-f' : '-n', '--', temporary, finalTargetPath]));
-      if (await client.stat(temporary) || (await client.stat(finalTargetPath))?.size !== item.file.size) {
+      const finalFile = await client.stat(finalTargetPath);
+      if (await client.stat(temporary) || finalFile?.type !== 'file' || finalFile.size !== item.file.size) {
         throw new AdbAppError('COMMAND_FAILED', 'Final file could not be verified.');
       }
     } catch (error) {
@@ -935,7 +952,13 @@ export async function downloadEntriesToDirectory(
       throw new AdbAppError('INVALID_PATH', 'Remote file changed during download.');
     }
     progress.signal.throwIfAborted();
-    const fileHandle = existing && fileName === node.name ? existing : await targetDir.getFileHandle(fileName, { create: true });
+    const overwrite = existing && fileName === node.name;
+    if (!overwrite && await existingHandle(fileName)) {
+      throw new AdbAppError('ALREADY_EXISTS', 'Local file appeared during download. Retry to resolve the conflict.');
+    }
+    progress.signal.throwIfAborted();
+    const fileHandle = overwrite ? existing : await targetDir.getFileHandle(fileName, { create: true });
+    progress.signal.throwIfAborted();
     const writable = await fileHandle.createWritable();
 
     progress.onProgress({

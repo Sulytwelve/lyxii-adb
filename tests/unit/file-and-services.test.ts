@@ -59,8 +59,8 @@ describe('File manager, Shizuku, and APK services', () => {
 
   it('blocks deletion of protected roots and supports safe folder create/rename/move', async () => {
     const client = new MockDeviceClient();
-    await expect(deleteEntries(client, ['/sdcard'])).rejects.toThrow();
-    await expect(deleteEntries(client, ['/'])).rejects.toThrow();
+    await expect(deleteEntries(client, [(await client.stat('/sdcard'))!])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await expect(deleteEntries(client, [(await client.stat('/'))!])).rejects.toThrow();
 
     await createFolder(client, '/sdcard/Download', 'Work 2026');
     await renameEntry(client, '/sdcard/Download/Work 2026', 'Work Archive');

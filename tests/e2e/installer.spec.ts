@@ -2,6 +2,52 @@ import { expect, test } from '@playwright/test';
 import { buildSyntheticApkBytes, buildZipBytes } from '../unit/helpers/apk-fixtures';
 
 test.describe('APK / APKS / XAPK / APKM installer & OBB E2E flows', () => {
+  test('requires explicit consent for legacy app options and clears them on file change', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('connect-mock-btn').click();
+    await page.getByTestId('overview-drop-zone').waitFor();
+    await page.getByRole('navigation').getByRole('button', { name: /Apps|应用管理/ }).click();
+    await page.getByTestId('apps-install-btn').click();
+    const choose = (name: string) => page.getByTestId('bundle-file-input').setInputFiles({
+      name: name + '.apk', mimeType: 'application/octet-stream',
+      buffer: Buffer.from(buildSyntheticApkBytes({ packageName: 'dev.lyxii.' + name, versionCode: 1, targetSdkVersion: 22 })),
+    });
+    await choose('first');
+    const options = page.locator('.install-options-grid input');
+    await expect(options).toHaveCount(4);
+    await expect(options.nth(3)).not.toBeChecked();
+    for (const i of [1, 2, 3]) await options.nth(i).check();
+    await choose('second');
+    await expect(page.getByTestId('install-bundle-review')).toContainText('dev.lyxii.second');
+    for (const i of [1, 2, 3]) await expect(options.nth(i)).not.toBeChecked();
+  });
+
+  test('blocks immediate resubmission when Android committed but the response was lost', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('connect-mock-btn').click();
+    await page.getByTestId('overview-drop-zone').waitFor();
+    await page.evaluate(async () => {
+      const path = '/src/adb/mock-client.ts';
+      const { MockDeviceClient } = await import(path);
+      const original = MockDeviceClient.prototype.exec;
+      MockDeviceClient.prototype.exec = async function (args: string[]) {
+        const result = await original.call(this, args);
+        if (args[1] === 'install-commit') throw new Error('Mock response lost');
+        return result;
+      };
+    });
+    await page.getByRole('navigation').getByRole('button', { name: /Apps|应用管理/ }).click();
+    await page.getByTestId('apps-install-btn').click();
+    await page.getByTestId('bundle-file-input').setInputFiles({
+      name: 'base.apk', mimeType: 'application/octet-stream',
+      buffer: Buffer.from(buildSyntheticApkBytes({ packageName: 'dev.lyxii.lost', versionCode: 1, targetSdkVersion: 35 })),
+    });
+    await page.getByTestId('install-submit-btn').click();
+    await expect(page.getByTestId('install-failure-banner')).toContainText(/Installation result unknown|安装结果未确认/);
+    await expect(page.getByTestId('install-submit-btn')).toBeDisabled();
+    await expect(page.getByTestId('install-retry-obb-btn')).toHaveCount(0);
+  });
+
   test('filters compatible splits from .apks, handles .xapk OBB conflicts (overwrite/skip/cancel only), and rejects .aab', async ({
     page,
   }) => {

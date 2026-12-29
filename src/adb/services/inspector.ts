@@ -115,9 +115,18 @@ async function runCapturedReadOnly(
   client: DeviceClient,
   group: InspectorGroupId,
   id: string,
-  argv: readonly string[],
+  argv: readonly string[] | null,
   containsSensitive = false,
 ): Promise<{ result: ShellResult | null; capture: RawCommandCapture; error?: string }> {
+  if (!argv) {
+    const error = 'Android user unknown. Query skipped.';
+    return {
+      result: null, error,
+      capture: { id, group, command: error, exitCode: null, stdout: '', stderr: '', capturedAt: Date.now(), containsSensitive },
+    };
+  }
+  // Unfiltered dumps can include identifiers even when the parsed field is public.
+  containsSensitive ||= argv[0] === 'dumpsys' || (argv[0] === 'getprop' && argv.length === 1);
   try {
     const result = await client.exec(argv);
     const stdout = sanitizeUntrustedText(result.stdout);
@@ -225,9 +234,10 @@ const STORAGE_BLOCK_PROBE_SCRIPT =
 export async function queryInspectorGroup(
   client: DeviceClient,
   group: InspectorGroupId,
-  options: { userId?: number } = {},
+  options: { userId: number | null },
 ): Promise<InspectorGroupSnapshot> {
-  const uid = assertValidUserId(options.userId ?? 0);
+  const uid = options.userId === null ? null : String(assertValidUserId(options.userId));
+  const secureSetting = (key: string) => uid === null ? null : ['settings', '--user', uid, 'get', 'secure', key];
   const loadedAt = Date.now();
 
   if (group === 'converter') {
@@ -236,12 +246,14 @@ export async function queryInspectorGroup(
 
   if (group === 'identifiers') {
     const [androidIdCap, gsfCap, serialPropCap, phoneSubCap, drmCap] = await Promise.all([
-      runCapturedReadOnly(client, group, 'id-android-id', ['settings', 'get', '--user', String(uid), 'secure', 'android_id'], true),
+      runCapturedReadOnly(client, group, 'id-android-id', secureSetting('android_id'), true),
       runCapturedReadOnly(
         client,
         group,
         'id-gsf',
-        ['content', 'query', '--uri', 'content://com.google.android.gsf.gservices', '--where', "name='android_id'"],
+        uid === null ? null : [
+          'content', 'query', '--uri', 'content://com.google.android.gsf.gservices', '--user', uid, '--where', "name='android_id'",
+        ],
         true,
       ),
       runCapturedReadOnly(client, group, 'id-serial', ['getprop', 'ro.serialno'], true),
@@ -596,7 +608,7 @@ export async function queryInspectorGroup(
     ] = await Promise.all([
       runCapturedReadOnly(client, group, 'chip-nproc', ['nproc']),
       runCapturedReadOnly(client, group, 'chip-uname', ['uname', '-m']),
-      runCapturedReadOnly(client, group, 'chip-cpuinfo', ['cat', '/proc/cpuinfo']),
+      runCapturedReadOnly(client, group, 'chip-cpuinfo', ['cat', '/proc/cpuinfo'], true),
       runCapturedReadOnly(client, group, 'chip-cpufreq', ['sh', '-c', CPUFREQ_BATCH_SCRIPT]),
       runCapturedReadOnly(client, group, 'chip-sf', ['dumpsys', 'SurfaceFlinger']),
       runCapturedReadOnly(client, group, 'screen-size', ['wm', 'size']),
@@ -1194,7 +1206,7 @@ export async function queryInspectorGroup(
     const [ipCap, wifiCap, btAddrCap, btOnCap, btMgrCap, featuresCap] = await Promise.all([
       runCapturedReadOnly(client, group, 'net-ip', ['ip', '-o', 'addr', 'show'], true),
       runCapturedReadOnly(client, group, 'net-wifi', ['dumpsys', 'wifi'], true),
-      runCapturedReadOnly(client, group, 'net-bt-mac', ['settings', 'get', 'secure', 'bluetooth_address'], true),
+      runCapturedReadOnly(client, group, 'net-bt-mac', secureSetting('bluetooth_address'), true),
       runCapturedReadOnly(client, group, 'net-bt-on', ['settings', 'get', 'global', 'bluetooth_on']),
       runCapturedReadOnly(client, group, 'net-bt-mgr', ['dumpsys', 'bluetooth_manager'], true),
       runCapturedReadOnly(client, group, 'net-features', ['pm', 'list', 'features']),
@@ -1221,7 +1233,7 @@ export async function queryInspectorGroup(
     const btRaw = btAddrCap.result?.stdout.trim() ?? '';
     const btMgrAddr = btMgrCap.result?.stdout.match(/\baddress:\s*([0-9a-f]{2}(?::[0-9a-f]{2}){5})/i)?.[1] ?? null;
     const btMacCandidate =
-      btRaw && btRaw !== 'null' ? btRaw.toLowerCase() : btMgrAddr?.toLowerCase() ?? null;
+      /^(?:[\da-f]{2}:){5}[\da-f]{2}$/i.test(btRaw) ? btRaw.toLowerCase() : btMgrAddr?.toLowerCase() ?? null;
     const btHidden = isPlaceholderMac(btMacCandidate);
 
     const ipLines = ifaces
@@ -1276,6 +1288,7 @@ export async function queryInspectorGroup(
       },
       {
         id: 'local_ips',
+        sensitive: true,
         group,
         section: 'network',
         labelKey: 'details.fieldLocalIp',

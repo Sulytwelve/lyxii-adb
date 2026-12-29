@@ -63,7 +63,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
   const [overview, setOverview] = useState<DeviceOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [error, setError] = useState<AdbAppError | null>(null);
-  const [selectedUserId, setSelectedUserId] = useState(0);
+  const [selectedUserId, setSelectedUserId] = useState(-1);
   const [keyStatus, setKeyStatus] = useState<AdbKeyStatus>({
     mode: credentialStoreRef.current.getMode(),
     hasActiveKey: false,
@@ -108,7 +108,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
     generationRef.current += 1;
     attemptRef.current?.abort();
     attemptRef.current = null;
-    setSelectedUserId(0);
+    setSelectedUserId(-1);
     unsubDisconnectRef.current?.();
     unsubDisconnectRef.current = null;
     const prev = clientRef.current;
@@ -146,7 +146,7 @@ export function AdbProvider({ children }: { children: ReactNode }) {
         generationRef.current += 1;
         unsubDisconnectRef.current?.();
         unsubDisconnectRef.current = null;
-        setSelectedUserId(0);
+        setSelectedUserId(-1);
         clientRef.current = null;
         setClient(null);
         setOverview(null);

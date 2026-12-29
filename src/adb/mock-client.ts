@@ -457,11 +457,11 @@ export class MockDeviceClient implements DeviceClient {
       };
     }
 
-    if (cmd === 'settings' && argv[1] === 'get' && argv.includes('android_id')) {
+    if (cmd === 'settings' && argv[1] === '--user' && argv[3] === 'get' && argv.includes('android_id')) {
       return { stdout: '9a8b7c6d5e4f3021\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
     }
 
-    if (cmd === 'settings' && argv[1] === 'get' && argv.includes('bluetooth_address')) {
+    if (cmd === 'settings' && argv[1] === '--user' && argv[3] === 'get' && argv.includes('bluetooth_address')) {
       return { stdout: '02:00:00:00:00:00\n', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: preview };
     }
 
@@ -617,7 +617,7 @@ export class MockDeviceClient implements DeviceClient {
       };
     }
 
-    if (cmd === 'settings' && argv[1] === 'get' && argv[2] === 'system' && argv[3] === 'system_locales') {
+    if (cmd === 'settings' && argv[1] === '--user' && argv[3] === 'get' && argv[4] === 'system' && argv[5] === 'system_locales') {
       return {
         stdout: 'zh-Hans-CN,en-US\n',
         stderr: '',
@@ -936,6 +936,9 @@ export class MockDeviceClient implements DeviceClient {
       const targets = sepIdx >= 0 ? argv.slice(sepIdx + 1) : argv.slice(2);
       for (const rawTarget of targets) {
         const target = normalizeDevicePath(rawTarget);
+        if (this.fs.get(target)?.type === 'directory' && !argv.includes('-rf')) {
+          return { stdout: '', stderr: 'Is a directory', exitCode: 1, protocol: 'shell-v2', commandPreview: preview };
+        }
         for (const key of Array.from(this.fs.keys())) {
           if (key === target || key.startsWith(`${target}/`)) {
             this.fs.delete(key);

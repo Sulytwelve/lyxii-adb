@@ -943,16 +943,17 @@ export async function analyzePackageFiles(
     });
   }
 
+  const minimumTarget = (device.apiLevel ?? 0) >= 35 ? 24 : 23;
   if (
     device.apiLevel !== null &&
     device.apiLevel >= 34 &&
     targetSdkVersion !== null &&
-    targetSdkVersion < 23
+    targetSdkVersion < minimumTarget
   ) {
     issues.push({
       severity: 'warning',
       code: 'LOW_TARGET_SDK_ANDROID_14',
-      message: `App targets API ${targetSdkVersion} (< 23). Android 14+ blocks installation unless --bypass-low-target-sdk-block is enabled.`,
+      message: `App targets API ${targetSdkVersion}. Android API ${device.apiLevel} requires target API ${minimumTarget} or later.`,
       params: { targetSdk: targetSdkVersion },
     });
   }

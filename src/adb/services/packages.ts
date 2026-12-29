@@ -1,4 +1,5 @@
 import { AdbAppError } from '../errors';
+import { abandonFailedSession, commitInstallSession, verifyInstallWrite } from './install-session';
 import { blobToReadableStream } from './files';
 import {
   parseDumpsysPackage,
@@ -389,16 +390,7 @@ export async function installApkFiles(
         { signal: options.signal },
       );
 
-      const writeCombined = `${writeRes.stdout}\n${writeRes.stderr}`.trim();
-      if (
-        (writeRes.exitCode !== null && writeRes.exitCode !== 0) ||
-        !/^Success(?:: streamed \d+ bytes)?$/i.test(writeCombined)
-      ) {
-        throw new AdbAppError(
-          'COMMAND_FAILED',
-          writeCombined || `Failed to stream ${file.name}.`,
-        );
-      }
+      verifyInstallWrite(writeRes, file.size, file.name);
     }
 
     options.signal?.throwIfAborted();
@@ -411,27 +403,10 @@ export async function installApkFiles(
       totalBytes,
     });
 
-    // Commit is irreversible. Once dispatched, wait for its actual response.
-    options.signal?.throwIfAborted();
-    const commitRes = await client.exec(['pm', 'install-commit', sessionId]);
-    const commitCombined = `${commitRes.stdout}\n${commitRes.stderr}`.trim();
-    if (
-      (commitRes.exitCode !== null && commitRes.exitCode !== 0) ||
-      !/^Success$/i.test(commitCombined)
-    ) {
-      throw new AdbAppError(
-        'COMMAND_FAILED',
-        commitCombined || 'Package install commit failed.',
-      );
-    }
-
-    return { sessionId, output: commitCombined };
+    const output = await commitInstallSession(client, sessionId, options.signal);
+    return { sessionId, output };
   } catch (error) {
-    try {
-      await client.exec(['pm', 'install-abandon', sessionId]);
-    } catch {
-      // ignore abandon cleanup error
-    }
+    await abandonFailedSession(client, sessionId, error);
     throw error;
   }
 }

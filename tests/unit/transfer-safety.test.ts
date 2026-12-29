@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockDeviceClient } from '../../src/adb/mock-client';
-import { copyOrMoveEntries, downloadEntriesToDirectory, downloadSingleFile, uploadItemsToDevice } from '../../src/adb/services/files';
+import { copyOrMoveEntries, deleteEntries, previewDeleteCommand, downloadEntriesToDirectory, downloadSingleFile, uploadItemsToDevice } from '../../src/adb/services/files';
 import { isProtectedStorageRoot, normalizeDevicePath, validateEntryName } from '../../src/adb/shell-escape';
 
 const upload = (client: MockDeviceClient, signal: AbortSignal, relativePath = 'sample-note.txt') =>
@@ -29,6 +29,61 @@ describe('Transfer boundaries', () => {
       type: 'symlink', permission: 0, size: 0, mtime: 0 });
     await expect(upload(client, new AbortController().signal)).rejects.toThrow('linked');
     expect(writer).not.toHaveBeenCalled();
+  });
+
+  it('checks the entire selection before deletion and rejects file-to-directory changes', async () => {
+    const client = new MockDeviceClient();
+    const directory = (await client.stat('/sdcard/Download'))!;
+    const file = (await client.stat('/sdcard/Download/sample-note.txt'))!;
+    const exec = vi.spyOn(client, 'exec');
+    await expect(deleteEntries(client, [file, { ...directory, type: 'file' }])).rejects.toThrow('changed');
+    await expect(deleteEntries(client, [{ ...file, mtime: file.mtime - 1 }])).rejects.toThrow('changed');
+    expect(exec).not.toHaveBeenCalled();
+  });
+
+  it('uses recursive deletion only for directories and previews the exact commands', async () => {
+    const client = new MockDeviceClient();
+    const directory = (await client.stat('/sdcard/DCIM'))!;
+    const file = (await client.stat('/sdcard/Download/sample-note.txt'))!;
+    const exec = vi.spyOn(client, 'exec');
+    const selection = [directory, file];
+    expect(previewDeleteCommand(selection)).toBe(
+      'adb shell rm -f -- /sdcard/Download/sample-note.txt\nadb shell rm -rf -- /sdcard/DCIM');
+    await deleteEntries(client, selection);
+    expect(exec.mock.calls.map(([args]) => args)).toEqual([
+      ['rm', '-f', '--', file.path], ['rm', '-rf', '--', directory.path],
+    ]);
+    expect(await client.stat(file.path)).toBeNull();
+    expect(await client.stat(directory.path)).toBeNull();
+  });
+
+  it('stops if the file to overwrite disappears after confirmation', async () => {
+    const client = new MockDeviceClient();
+    const stat = client.stat.bind(client);
+    const exec = vi.spyOn(client, 'exec');
+    let seen = false;
+    vi.spyOn(client, 'stat').mockImplementation(async path => {
+      if (path.endsWith('/sample-note.txt')) {
+        if (seen) return null;
+        seen = true;
+      }
+      return stat(path);
+    });
+    await expect(upload(client, new AbortController().signal)).rejects.toThrow('Destination changed');
+    expect(exec.mock.calls.some(([args]) => args[0] === 'mv')).toBe(false);
+  });
+
+  it('refuses a local file that appeared during remote verification', async () => {
+    const client = new MockDeviceClient();
+    const entries = await client.listDir('/sdcard/Download');
+    const createWritable = vi.fn();
+    const directory = {
+      getFileHandle: vi.fn().mockRejectedValueOnce(new DOMException('', 'NotFoundError'))
+        .mockResolvedValue({ createWritable }),
+    } as unknown as FileSystemDirectoryHandle;
+    await expect(downloadEntriesToDirectory(client, entries, directory,
+      { signal: new AbortController().signal, onProgress: vi.fn() })).rejects.toMatchObject({ code: 'ALREADY_EXISTS' });
+    expect(createWritable).not.toHaveBeenCalled();
   });
 
   it('keeps original contents when cancelled after staging an overwrite', async () => {

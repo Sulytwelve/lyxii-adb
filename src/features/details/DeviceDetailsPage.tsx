@@ -58,9 +58,10 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
   const [loadingGroups, setLoadingGroups] = useState<Partial<Record<InspectorGroupId, boolean>>>({});
   const [searchQuery, setSearchQuery] = useState('');
   const [revealSensitive, setRevealSensitive] = useState(false);
-  const [revealedFieldIds, setRevealedFieldIds] = useState<Set<string>>(() => new Set());
+  const [visibilityOverrides, setVisibilityOverrides] = useState<Set<string>>(() => new Set());
   const [showAllMounts, setShowAllMounts] = useState(false);
   const [rawDialogCapture, setRawDialogCapture] = useState<RawCommandCapture | null>(null);
+  const [rawRevealed, setRawRevealed] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exportIncludeSensitive, setExportIncludeSensitive] = useState(false);
   const [converterPreset, setConverterPreset] = useState<ConverterPresetInput | null>(null);
@@ -95,10 +96,11 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
     setSnapshots({});
     setLoadingGroups({});
     setRevealSensitive(false);
-    setRevealedFieldIds(new Set());
+    setVisibilityOverrides(new Set());
     setRawDialogCapture(null);
     setExportOpen(false);
     setExportIncludeSensitive(false);
+    return () => { seqRef.current += 1; };
   }, [sessionId]);
 
   const loadGroup = useCallback(
@@ -109,7 +111,7 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
       setLoadingGroups((prev) => ({ ...prev, [group]: true }));
       try {
         const snap = await queryInspectorGroup(client, group, {
-          userId: selectedUserId >= 0 ? selectedUserId : 0,
+          userId: selectedUserId >= 0 ? selectedUserId : null,
         });
         if (runSeq !== seqRef.current) return;
         setSnapshots((prev) => ({ ...prev, [group]: snap }));
@@ -228,7 +230,7 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
     return sourceFields.filter((f) => {
       const label = resolveI18nKey(f.labelKey, f.labelFallback).toLowerCase();
       const detail = resolveI18nKey(f.detail, f.detail).toLowerCase();
-      const val = (f.sensitive && !revealSensitive ? '' : f.value ?? '').toLowerCase();
+      const val = (f.sensitive && revealSensitive === visibilityOverrides.has(f.id) ? '' : f.value ?? '').toLowerCase();
       return (
         label.includes(query) ||
         f.id.toLowerCase().includes(query) ||
@@ -237,7 +239,7 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
         val.includes(query)
       );
     });
-  }, [query, snapshots, activeGroup, resolveI18nKey, revealSensitive]);
+  }, [query, snapshots, activeGroup, resolveI18nKey, revealSensitive, visibilityOverrides]);
 
   const activeSnap = snapshots[activeGroup];
   const isCurrentLoading = Boolean(loadingGroups[activeGroup]);
@@ -349,7 +351,7 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
   const renderFieldRow = (field: InspectorField) => {
     const label = resolveI18nKey(field.labelKey, field.labelFallback);
     const detailText = field.detail ? resolveI18nKey(field.detail, field.detail) : null;
-    const isFieldRevealed = !field.sensitive || revealSensitive || revealedFieldIds.has(field.id);
+    const isFieldRevealed = !field.sensitive || revealSensitive !== visibilityOverrides.has(field.id);
     const displayValue = field.value
       ? isFieldRevealed
         ? field.value
@@ -449,7 +451,7 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
               icon={isFieldRevealed ? 'visibility_off' : 'visibility'}
               label={isFieldRevealed ? t.details.hideSensitive : t.details.revealSensitive}
               onClick={() => {
-                setRevealedFieldIds((prev) => {
+                setVisibilityOverrides((prev) => {
                   const next = new Set(prev);
                   if (next.has(field.id)) next.delete(field.id);
                   else next.add(field.id);
@@ -471,7 +473,10 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
             <IconButton
               icon="code"
               label={t.details.inspectRawBtn}
-              onClick={() => setRawDialogCapture(rawCap)}
+              onClick={() => {
+                setRawRevealed(!rawCap.containsSensitive || (field.sensitive ? isFieldRevealed : revealSensitive));
+                setRawDialogCapture(rawCap);
+              }}
               data-testid={`raw-${field.id}`}
             />
           ) : null}
@@ -523,7 +528,10 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
               variant="surface"
               size="sm"
               icon={revealSensitive ? 'visibility_off' : 'visibility'}
-              onClick={() => setRevealSensitive((v) => !v)}
+              onClick={() => {
+                setVisibilityOverrides(new Set());
+                setRevealSensitive((v) => !v);
+              }}
               data-testid="details-toggle-sensitive"
             >
               {revealSensitive ? t.details.hideSensitive : t.details.revealSensitive}
@@ -1034,11 +1042,17 @@ export function DeviceDetailsPage({ onNavigate }: DeviceDetailsPageProps) {
                 exitCode: {rawDialogCapture.exitCode ?? 'null'}
               </span>
             </div>
-            <pre className="terminal-output" style={{ maxHeight: '420px' }}>
-              {[rawDialogCapture.stdout.trim(), rawDialogCapture.stderr.trim()]
-                .filter(Boolean)
-                .join('\n\n--- stderr ---\n') || '(empty output)'}
-            </pre>
+            {rawRevealed ? (
+              <pre className="terminal-output" style={{ maxHeight: '420px' }}>
+                {[rawDialogCapture.stdout.trim(), rawDialogCapture.stderr.trim()]
+                  .filter(Boolean)
+                  .join('\n\n--- stderr ---\n') || '(empty output)'}
+              </pre>
+            ) : (
+              <Button variant="tonal" icon="visibility" onClick={() => setRawRevealed(true)} data-testid="raw-reveal">
+                {t.details.revealSensitive}
+              </Button>
+            )}
           </>
         ) : null}
       </Dialog>

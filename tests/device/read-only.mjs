@@ -28,6 +28,20 @@ try {
       await page.getByRole('navigation').getByRole('button', { name: button, exact: true }).click();
       await result.waitFor();
       if (await page.locator('main [role=alert], .md-snackbar--error').count() || errors) throw new Error();
+      if (label === 'raw device details') {
+        // Only return a status to the runner. Never print or capture the identifier.
+        const status = await result.evaluate(row => {
+          const value = row.querySelector('.inspector-row__value')?.textContent;
+          if (!value) return 'unavailable';
+          return value.startsWith('••••') ? 'masked' : 'unexpected';
+        });
+        if (status === 'unexpected') throw new Error();
+        console.log('Android ID:', status);
+        await page.getByTestId('raw-android_id').click();
+        await page.getByTestId('raw-reveal').waitFor();
+        if (await page.getByRole('dialog').locator('.terminal-output').count()) throw new Error();
+        await page.keyboard.press('Escape');
+      }
       console.log('PASS', label);
     }
     step = 'disconnect';

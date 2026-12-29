@@ -30,17 +30,32 @@ test.describe('Raw Device Inspector & 64/128-bit ID Converter E2E', () => {
     const gsfLink = page.getByTestId('ext-link-gsf_id_decimal');
     await expect(gsfLink).toHaveAttribute('href', 'https://www.google.com/android/uncertified/');
 
+    // Inspecting a command must not silently reveal its output.
+    await page.getByTestId('raw-android_id').click();
+    const maskedDialog = page.getByRole('dialog');
+    await expect(maskedDialog).not.toContainText('9a8b7c6d5e4f3021');
+    await maskedDialog.getByTestId('raw-reveal').click();
+    await expect(maskedDialog).toContainText('9a8b7c6d5e4f3021');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('reveal-android_id').click();
+
     // Reveal sensitive IDs
     await page.getByTestId('details-toggle-sensitive').click();
     await expect(aidField).toContainText('9a8b7c6d5e4f3021');
     await expect(page.getByTestId('inspector-field-gsf_id_decimal')).toContainText('3849275019283746519');
     await expect(page.getByTestId('inspector-field-gsf_id_hex')).toContainText('356b5f3c57314ed7');
 
+    await page.getByTestId('reveal-android_id').click();
+    await expect(aidField).not.toContainText('9a8b7c6d5e4f3021');
+    await page.getByTestId('details-toggle-sensitive').click();
+    await expect(aidField).not.toContainText('9a8b7c6d5e4f3021');
+    await page.getByTestId('details-toggle-sensitive').click();
+
     // Inspect raw provenance output dialog
     await page.getByTestId('raw-android_id').click();
     const rawDialog = page.getByRole('dialog');
     await expect(rawDialog).toBeVisible();
-    await expect(rawDialog).toContainText('settings get');
+    await expect(rawDialog).toContainText('settings --user 0 get secure android_id');
     await expect(rawDialog).toContainText('9a8b7c6d5e4f3021');
     await page.keyboard.press('Escape');
     await expect(rawDialog).toBeHidden();

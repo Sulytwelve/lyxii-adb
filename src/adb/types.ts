@@ -40,6 +40,7 @@ export type AdbErrorCode =
   | 'INVALID_PATH'
   | 'INVALID_ARGUMENT'
   | 'STREAM_LIMIT_EXCEEDED'
+  | 'INSTALL_COMMIT_UNKNOWN'
   | 'COMMAND_FAILED'
   | 'UNKNOWN';
 

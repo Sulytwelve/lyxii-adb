@@ -482,10 +482,7 @@ export function FileManagerPage() {
     if (!client || busyMutation || !deleteTargets || deleteTargets.length === 0) return;
     setBusyMutation(true);
     try {
-      await deleteEntries(
-        client,
-        deleteTargets.map((item) => item.path),
-      );
+      await deleteEntries(client, deleteTargets);
       setDeleteTargets(null);
       await loadDirectory(currentPath);
     } catch (err) {
@@ -1208,7 +1205,7 @@ export function FileManagerPage() {
           <strong>{t.common.targetDevice}:</strong> {deviceSummary}
         </div>
         {deleteTargets ? (
-          <CommandPreview command={previewDeleteCommand(deleteTargets.map((item) => item.path))} />
+          <CommandPreview command={previewDeleteCommand(deleteTargets)} />
         ) : null}
       </Dialog>
 

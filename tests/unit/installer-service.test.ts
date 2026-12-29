@@ -6,6 +6,7 @@ import {
   parseInstallFailure,
   parseWmDensityOutput,
   previewBundleInstallCommands,
+  queryDeviceInstallProfile,
   transferBundleObbs,
 } from '../../src/adb/services/installer';
 import { buildSyntheticApkBytes, buildZipBytes, makeFile } from './helpers/apk-fixtures';
@@ -47,6 +48,82 @@ function makeXapkWithObb() {
 }
 
 describe('Bundle installer & OBB transfer service', () => {
+  it('warns about target API 23 on Android 15 but not Android 14', async () => {
+    const file = makeFile(buildSyntheticApkBytes({
+      packageName: 'dev.lyxii.legacy', versionCode: 1, targetSdkVersion: 23,
+    }), 'legacy.apk');
+    for (const apiLevel of [34, 35]) {
+      const bundle = await analyzePackageFiles([file], { ...PROFILE, apiLevel });
+      expect(bundle.issues.some(issue => issue.code === 'LOW_TARGET_SDK_ANDROID_14')).toBe(apiLevel === 35);
+    }
+  });
+
+  it('queries locale for the installation user', async () => {
+    const client = new MockDeviceClient();
+    const exec = vi.spyOn(client, 'exec');
+    await queryDeviceInstallProfile(client, null, 10);
+    expect(exec).toHaveBeenCalledWith(['settings', '--user', '10', 'get', 'system', 'system_locales']);
+  });
+
+  it('rejects short write acknowledgements and abandons before commit', async () => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const exec = vi.spyOn(client, 'exec');
+    vi.spyOn(client, 'execWithStdin').mockResolvedValueOnce({
+      stdout: 'Success: streamed 1 bytes', stderr: '', exitCode: 0, protocol: 'shell-v2', commandPreview: '',
+    });
+    await expect(installPackageBundle(client, bundle, {
+      userId: 0, selectedSplitIds: new Set(bundle.splits.map(s => s.id)),
+    })).rejects.toThrow('Incomplete write');
+    expect(exec.mock.calls.some(([argv]) => argv[1] === 'install-commit')).toBe(false);
+    expect(exec).toHaveBeenCalledWith(['pm', 'install-abandon', expect.any(String)]);
+  });
+
+  it('explicitly disallows replacement in both preview and execution', async () => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const selectedSplits = bundle.splits.filter(s => s.selectedByDefault);
+    const options = { userId: 10, replaceExisting: false, installObbs: false };
+    const preview = previewBundleInstallCommands({ ...options, selectedSplits, obbs: [] });
+    const exec = vi.spyOn(client, 'exec');
+    await installPackageBundle(client, bundle, { ...options, selectedSplitIds: new Set(selectedSplits.map(s => s.id)) });
+    expect(exec.mock.calls[0]![0]).toContain('-R');
+    expect(exec.mock.calls[0]![0]).not.toContain('-r');
+    expect(preview.split('\n')[0]).toContain(' -R');
+  });
+
+  it.each(['lost', 'blank'])('does not abandon or write OBB after a %s commit response', async mode => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const run = client.exec.bind(client);
+    const exec = vi.spyOn(client, 'exec').mockImplementation(async argv => {
+      const result = await run(argv);
+      if (argv[1] !== 'install-commit') return result;
+      if (mode === 'lost') throw new Error('Connection lost');
+      return { ...result, stdout: '' };
+    });
+    const write = vi.spyOn(client, 'writeFileStream');
+    await expect(installPackageBundle(client, bundle, {
+      userId: 0, selectedSplitIds: new Set(bundle.splits.map(s => s.id)), installObbs: true,
+    })).rejects.toMatchObject({ code: 'INSTALL_COMMIT_UNKNOWN' });
+    expect(exec.mock.calls.filter(([argv]) => argv[1] === 'install-commit')).toHaveLength(1);
+    expect(exec.mock.calls.some(([argv]) => argv[1] === 'install-abandon')).toBe(false);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('honors cancellation at the final pre-commit callback', async () => {
+    const client = new MockDeviceClient();
+    const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);
+    const exec = vi.spyOn(client, 'exec');
+    const controller = new AbortController();
+    await expect(installPackageBundle(client, bundle, {
+      userId: 0, selectedSplitIds: new Set(bundle.splits.map(s => s.id)), signal: controller.signal,
+      onProgress: p => { if (p.stage === 'committing') controller.abort(); },
+    })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(exec.mock.calls.some(([argv]) => argv[1] === 'install-commit')).toBe(false);
+    expect(exec).toHaveBeenCalledWith(['pm', 'install-abandon', expect.any(String)]);
+  });
+
   it.each(['secondary user', 'unverified package'])('blocks OBB writes for a %s, including retries', async (reason) => {
     const client = new MockDeviceClient();
     const bundle = await analyzePackageFiles([makeXapkWithObb().file], PROFILE);

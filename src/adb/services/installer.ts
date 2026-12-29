@@ -13,7 +13,8 @@ import {
   validateEntryName,
 } from '../shell-escape';
 import type { DeviceClient, DeviceOverview } from '../types';
-import { blobToReadableStream, checkDirectory, ensureDeviceDirectory } from './files';
+import { blobToReadableStream, checkDirectory, checkUploadDestination, ensureDeviceDirectory } from './files';
+import { abandonFailedSession, commitInstallSession, verifyInstallWrite } from './install-session';
 
 export type ObbConflictAction = 'overwrite' | 'skip' | 'cancel';
 
@@ -90,6 +91,7 @@ export type InstallFailureReasonCode =
   | 'TEST_ONLY'
   | 'INVALID_APK'
   | 'VERIFICATION_FAILURE'
+  | 'INSTALL_COMMIT_UNKNOWN'
   | 'ABORTED'
   | 'UNKNOWN';
 
@@ -182,12 +184,14 @@ async function safeProp(client: DeviceClient, key: string): Promise<string | nul
 export async function queryDeviceInstallProfile(
   client: DeviceClient,
   overview: DeviceOverview | null,
+  userId: number,
 ): Promise<DeviceInstallProfile> {
+  const uid = String(assertValidUserId(userId));
   const [wmDensityRaw, lcdDensityProp, systemLocalesRaw, persistLocaleProp, productLocaleProp] =
     await Promise.all([
       safeExecStdout(client, ['wm', 'density']),
       safeProp(client, 'ro.sf.lcd_density'),
-      safeExecStdout(client, ['settings', 'get', 'system', 'system_locales']),
+      safeExecStdout(client, ['settings', '--user', uid, 'get', 'system', 'system_locales']),
       safeProp(client, 'persist.sys.locale'),
       safeProp(client, 'ro.product.locale'),
     ]);
@@ -236,7 +240,8 @@ export function buildInstallCreateArgv(params: {
 }): string[] {
   const uid = assertValidUserId(params.userId);
   const argv = ['pm', 'install-create', '--user', String(uid), '-S', String(params.totalApkBytes)];
-  if (params.replaceExisting !== false) argv.push('-r');
+  // Modern Android replaces existing apps by default. Omitting -r is insufficient.
+  argv.push(params.replaceExisting === false ? '-R' : '-r');
   if (params.allowDowngrade) argv.push('-d');
   if (params.allowTestPackages) argv.push('-t');
   if (params.bypassLowTargetSdkBlock) argv.push('--bypass-low-target-sdk-block');
@@ -511,10 +516,7 @@ export async function transferBundleObbs(
         }
 
         const destination = await client.stat(targetPath);
-        if (destination && (!overwrite || destination.type !== 'file' ||
-            destination.size !== existing?.size || destination.mtime !== existing.mtime)) {
-          throw new AdbAppError('ALREADY_EXISTS', `OBB destination changed during transfer: ${obb.fileName}.`);
-        }
+        checkUploadDestination(destination, overwrite ? existing : null);
         options.signal?.throwIfAborted();
         const mvRes = await client.exec(['mv', overwrite ? '-f' : '-n', '--', tempPath, targetPath]);
         if (mvRes.exitCode || mvRes.stderr.trim()) {
@@ -563,8 +565,8 @@ export async function transferBundleObbs(
 
 /**
  * Installs selected splits from an analyzed APK / APKS / XAPK / APKM bundle using streaming
- * `pm install-create / install-write / install-commit`, guarantees `pm install-abandon` on error
- * or cancellation, and optionally streams XAPK OBB files with conflict resolution.
+ * `pm install-create / install-write / install-commit`, attempts to abandon failed
+ * or cancelled sessions before commit, and optionally streams XAPK OBB files with conflict resolution.
  */
 export async function installPackageBundle(
   client: DeviceClient,
@@ -656,17 +658,7 @@ export async function installPackageBundle(
         { signal: options.signal },
       );
 
-      const writeCombined = `${writeRes.stdout}\n${writeRes.stderr}`.trim();
-      if (
-        (writeRes.exitCode !== null && writeRes.exitCode !== 0) ||
-        !/^Success(?:: streamed \d+ bytes)?$/i.test(writeCombined)
-      ) {
-        throw new AdbAppError(
-          'COMMAND_FAILED',
-          writeCombined || `Failed to stream ${split.displayName}.`,
-          writeCombined ? { detail: writeCombined } : undefined,
-        );
-      }
+      verifyInstallWrite(writeRes, split.sizeBytes, split.displayName);
     }
 
     options.signal?.throwIfAborted();
@@ -679,26 +671,9 @@ export async function installPackageBundle(
       totalBytes: grandTotalBytes,
     });
 
-    const commitRes = await client.exec(['pm', 'install-commit', sessionId]);
-    commitOutput = `${commitRes.stdout}\n${commitRes.stderr}`.trim();
-    if (
-      (commitRes.exitCode !== null && commitRes.exitCode !== 0) ||
-      !/^Success$/i.test(commitOutput)
-    ) {
-      throw new AdbAppError(
-        'COMMAND_FAILED',
-        commitOutput || 'Package install commit failed.',
-        commitOutput ? { detail: commitOutput } : undefined,
-      );
-    }
+    commitOutput = await commitInstallSession(client, sessionId, options.signal);
   } catch (error) {
-    if (!client.isDisconnected) {
-      try {
-        await client.exec(['pm', 'install-abandon', sessionId]);
-      } catch {
-        // ignore abandon failure
-      }
-    }
+    await abandonFailedSession(client, sessionId, error);
     throw error;
   }
 

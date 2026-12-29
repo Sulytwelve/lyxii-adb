@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { MockDeviceClient } from '../../src/adb/mock-client';
 import {
   decodeVulkanVersion,
@@ -69,6 +69,32 @@ describe('Raw Device Inspector parsers & service', () => {
     );
     expect(sensors).toHaveLength(1);
     expect(sensors[0]!.maxRateHzDerived).toBe(400);
+  });
+
+  it('binds secure settings and GSF queries to the selected user, never guessing user 0', async () => {
+    const client = new MockDeviceClient();
+    const exec = vi.spyOn(client, 'exec');
+    await queryInspectorGroup(client, 'identifiers', { userId: 10 });
+    await queryInspectorGroup(client, 'network', { userId: 10 });
+    expect(exec).toHaveBeenCalledWith(['settings', '--user', '10', 'get', 'secure', 'android_id']);
+    expect(exec).toHaveBeenCalledWith(['settings', '--user', '10', 'get', 'secure', 'bluetooth_address']);
+    expect(exec).toHaveBeenCalledWith(['content', 'query', '--uri', 'content://com.google.android.gsf.gservices',
+      '--user', '10', '--where', "name='android_id'"]);
+    exec.mockClear();
+    const snap = await queryInspectorGroup(client, 'identifiers', { userId: null });
+    await queryInspectorGroup(client, 'network', { userId: null });
+    expect(exec.mock.calls.some(([args]) => args.includes('secure') || args[0] === 'content')).toBe(false);
+    expect(snap.fields.find(field => field.id === 'android_id')?.value).toBeNull();
+  });
+
+  it('hides opaque property dumps and removes local addresses from both export formats', async () => {
+    const client = new MockDeviceClient();
+    const system = await queryInspectorGroup(client, 'system', { userId: 0 });
+    expect(system.rawCaptures.find(c => c.id === 'sys-getprop')?.containsSensitive).toBe(true);
+    const network = await queryInspectorGroup(client, 'network', { userId: 0 });
+    const redacted = buildInspectorExport({ network }, { includeSensitive: false });
+    expect(redacted.json + redacted.text).not.toContain('192.168.1.42');
+    expect(buildInspectorExport({ network }, { includeSensitive: true }).json).toContain('192.168.1.42');
   });
 
   it('distinguishes raw, derived, restricted, and redacts sensitive identifiers by default on export', async () => {
