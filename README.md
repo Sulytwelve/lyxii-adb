@@ -4,7 +4,7 @@
 
 Lyxii ADB 是 [sulytwelve · Lyxii](https://lyxii.dev/zh/) 开发的安卓网页调试与设备管理工具（Web ADB）。打开 [adb.lyxii.dev](https://adb.lyxii.dev/)，通过 WebUSB 连接手机，即可传输文件、安装 APK、使用 ADB Shell 和激活 Shizuku。项目使用 TypeScript、Tango ADB 和 Material 3 Expressive。
 
-连接时请核对站点来源和设备。页面和字体来自静态站点，设备通信只在浏览器与手机之间进行。应用没有后端、账户、遥测、远程脚本或本地桥接程序。静态托管商仍会处理网页请求。点击外部资料会访问对应网站。
+连接时请核对站点来源和设备。页面和字体来自静态站点，设备通信只在浏览器与手机之间进行。应用没有设备操作后端、账户、遥测、远程脚本或本地桥接程序。静态托管商仍会处理网页请求。点击外部资料会访问对应网站。
 
 ## 核心功能
 
@@ -68,11 +68,19 @@ pnpm test:device:shell
 
 ## 部署到 Cloudflare Pages
 
-建议使用独立静态项目和独立来源，保持预览受限。无需 Pages Functions 或 Workers。部署前关闭脚本注入和分析功能，并核对 [安全模型](./SECURITY.md) 与 [设备兼容性](./docs/device-compatibility.md)。
+建议使用独立项目和独立来源，保持预览受限。部署前关闭脚本注入和分析功能，并核对 [安全模型](./SECURITY.md) 与 [设备兼容性](./docs/device-compatibility.md)。
+
+Git 部署时，Pages 会一并部署根目录的 `functions/`。仅首页 `/` 使用边缘函数选择公开文档格式，普通首页请求也计入函数用量。其他路径由静态资源服务处理。只托管 `dist/` 也可使用完整应用和文档直链，但首页不会按请求头选择 Markdown。
 
 - **构建命令**：`pnpm build`
 - **输出目录**：`dist`
 - **安全响应头**：由 `public/_headers` 自动复制到 `dist/_headers`，包含严格 CSP、`Permissions-Policy: usb=(self), ...`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff` 与 `Referrer-Policy: no-referrer`。
+
+## 机器可读文档
+
+从 [llms.txt](https://adb.lyxii.dev/llms.txt) 可找到[中文](https://adb.lyxii.dev/markdown/index.md)和[英文](https://adb.lyxii.dev/markdown/en/index.md)指南。更新 `docs/web-adb.*.md` 即可修改说明，构建时会自动附加公开遥测规则库的版本、实测范围与来源。
+
+首页默认返回 HTML。显式请求 `Accept: text/markdown` 且其权重不低于 HTML 时返回 Markdown，默认中文，可用 `Accept-Language: en` 选择英文。文档不包含设备数据，也不提供远程控制接口。
 
 ## USB 连接排查要点
 

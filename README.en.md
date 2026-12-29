@@ -4,7 +4,7 @@
 
 Lyxii ADB is a Web ADB tool for Android debugging and device management by [sulytwelve · Lyxii](https://lyxii.dev/). Open [adb.lyxii.dev](https://adb.lyxii.dev/) and connect via WebUSB to transfer files, install APKs, run ADB Shell or start Shizuku. It uses TypeScript, Tango ADB and Material 3 Expressive. See [SECURITY.md](./SECURITY.md) and [docs/device-compatibility.md](./docs/device-compatibility.md).
 
-Check the origin before approving USB debugging. The static host serves the page, scripts and fonts. Device communication stays between the browser and phone. The app has no backend, account, analytics, remote runtime scripts or local ADB bridge. The host still handles normal web requests. External links open other sites.
+Check the origin before approving USB debugging. The static host serves the page, scripts and fonts. Device communication stays between the browser and phone. The app has no device backend, account, analytics, remote runtime scripts or local ADB bridge. The host still handles normal web requests. External links open other sites.
 
 ## Features
 
@@ -48,13 +48,17 @@ After adding icon literals, run `uv run scripts/subset-icons.py`. After dependen
 
 ## Cloudflare Pages Deployment
 
-Lyxii ADB builds to a purely static bundle (`dist/`):
+Git deployments include the static bundle and a Pages Function for format selection on `/` only. All homepage requests count toward the Functions quota. Static-only hosting of `dist/` retains the app and direct document URLs without homepage negotiation.
 
 - **Build command**: `pnpm build`
 - **Build output directory**: `dist`
 - **Security headers**: `public/_headers` is copied into `dist/_headers` with strict CSP, `Permissions-Policy: usb=(self), ...`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
 
 ## Documentation & Notices
+
+[llms.txt](https://adb.lyxii.dev/llms.txt) links to the [English](https://adb.lyxii.dev/markdown/en/index.md) and [Chinese](https://adb.lyxii.dev/markdown/index.md) guides. The build combines `docs/web-adb.*.md` with the current public telemetry catalog. No device data is included.
+
+The homepage defaults to HTML. Explicitly request `Accept: text/markdown` with a weight at least as high as HTML to receive Markdown. Add `Accept-Language: en` for English. The default guide is Chinese.
 
 - [SECURITY.md](./SECURITY.md) — Security model, CSP/Permissions-Policy rationale, and boundaries.
 - [docs/architecture.md](./docs/architecture.md) — Layered architecture, session isolation, and streaming design.

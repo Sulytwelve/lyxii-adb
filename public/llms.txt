@@ -1,0 +1,16 @@
+# Lyxii ADB
+
+> Browser-based Android device management over WebUSB. A person must connect and authorize a physical device. These public documents provide no device access.
+> 通过 WebUSB 在浏览器中管理安卓设备。需要用户连接并授权设备，公开文档不提供设备访问能力。
+
+## Guides and current package rules
+
+- [中文使用指南与遥测规则](https://adb.lyxii.dev/markdown/index.md)
+- [English guide and telemetry rules](https://adb.lyxii.dev/markdown/en/index.md)
+
+## Project
+
+- [Web app](https://adb.lyxii.dev/)
+- [Source code](https://github.com/Sulytwelve/lyxii-adb)
+- [Security and privacy](https://github.com/Sulytwelve/lyxii-adb/blob/main/SECURITY.md)
+- [Device compatibility](https://github.com/Sulytwelve/lyxii-adb/blob/main/docs/device-compatibility.md)

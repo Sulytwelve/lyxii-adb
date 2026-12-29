@@ -5,7 +5,7 @@ export const zhCN = {
     keyNotice: '默认密钥仅在当前标签页内存中使用。选择持久保存后，私钥会以未加密的形式存入本站的 IndexedDB。清除密钥不会撤销手机端授权，也不会结束已经连接的会话。',
     notices: '许可与第三方声明',
     tagline: '纯浏览器端本地 USB Android 设备管理工具',
-    privacyBadge: '仅本地 WebUSB 通信 · 零后端 · 零遥测',
+    privacyBadge: 'WebUSB 本地直连 · 零遥测',
   },
   nav: {
     terminal: '终端',

@@ -9,6 +9,9 @@
       content="Lyxii ADB 是基于 WebUSB 的在线 ADB 工具。无需在电脑上安装 ADB，即可在浏览器中管理 Android 设备、传输文件、安装 APK、APKS 或 XAPK、运行 ADB Shell 和激活 Shizuku。设备操作在本地完成。"
     />
     <link rel="canonical" href="https://adb.lyxii.dev/" />
+    <link rel="alternate" type="text/markdown" hreflang="zh-CN" href="/markdown/index.md" />
+    <link rel="alternate" type="text/markdown" hreflang="en" href="/markdown/en/index.md" />
+    <link rel="describedby" type="text/plain" href="/llms.txt" />
     <link rel="preload" href="/src/assets/symbols.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Lyxii ADB - Web ADB 在线安卓设备管理工具</title>
@@ -26,6 +29,21 @@
     <meta property="og:image:alt" content="Lyxii ADB 模拟设备概览，展示电池、存储、内存和文件传输功能" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://adb.lyxii.dev/og-cover.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "Lyxii ADB",
+        "url": "https://adb.lyxii.dev/",
+        "image": "https://adb.lyxii.dev/og-cover.png",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "inLanguage": ["zh-CN", "en"],
+        "description": "通过 WebUSB 在浏览器中连接 Android 设备，传输文件、管理应用、启动 Shizuku 和使用交互式 ADB Shell。",
+        "softwareRequirements": "WebUSB, Android USB debugging and user authorization",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "CNY" }
+      }
+    </script>
   </head>
   <body>
     <div id="root">

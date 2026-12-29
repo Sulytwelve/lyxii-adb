@@ -1,8 +1,9 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { publicGuides } from './scripts/public-guides.ts';
 
 export default defineConfig(({ mode, command }) => ({
-  plugins: [react()],
+  plugins: [react(), publicGuides()],
   define: {
     __LYXII_ENABLE_MOCK__: JSON.stringify(command === 'serve' && mode === 'mock'),
   },

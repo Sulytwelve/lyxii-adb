@@ -22,6 +22,36 @@ for (const credit of ['BSD 2-Clause', 'Apache License', 'SIL OPEN FONT LICENSE',
 await withBuild(async (browser, url) => {
   const staticPage = await browser.newPage({ javaScriptEnabled: false });
   await staticPage.goto(url);
+  const app = JSON.parse(await staticPage.locator('script[type="application/ld+json"]').textContent());
+  assert.equal(app['@type'], 'SoftwareApplication');
+  assert.equal(app.url, 'https://adb.lyxii.dev/');
+  assert.equal(app.offers.price, '0');
+  assert.deepEqual(JSON.parse(readFileSync('dist/_routes.json', 'utf8')).include, ['/']);
+  const index = await staticPage.request.get(url + '/llms.txt');
+  assert.match(index.headers()['content-type'], /text\/plain/);
+  for (const language of ['zh-CN', 'en']) {
+    const path = await staticPage.locator('link[rel="alternate"][hreflang="' + language + '"]').getAttribute('href');
+    assert.ok((await index.text()).includes('https://adb.lyxii.dev' + path));
+    const guide = readFileSync('dist' + path, 'utf8');
+    assert.ok(guide.includes('com.xiaomi.registration'));
+    const headers = { Accept: 'text/markdown', 'Accept-Language': language };
+    const response = await staticPage.request.get(url, { headers });
+    assert.equal(response.status(), 200);
+    assert.equal(response.headers()['content-location'], path);
+    assert.equal(response.headers()['content-language'], language);
+    assert.match(response.headers().vary, /Accept, Accept-Language/i);
+    assert.match(response.headers()['content-security-policy'], /connect-src 'none'/);
+    assert.equal(await response.text(), guide);
+    const direct = await staticPage.request.get(url + path);
+    assert.match(direct.headers()['content-type'], /text\/markdown/);
+    assert.equal(await direct.text(), guide);
+    const head = await staticPage.request.head(url, { headers });
+    assert.match(head.headers()['content-type'], /text\/markdown/);
+    assert.equal((await head.body()).length, 0);
+  }
+  const html = await staticPage.request.get(url, { headers: { Accept: 'text/html,text/markdown;q=0.5' } });
+  assert.match(html.headers()['content-type'], /text\/html/);
+  console.log('PASS structured data, llms.txt, direct and negotiated guides');
   const defaultTitle = await staticPage.title();
   assert.match(defaultTitle, /Web ADB 在线安卓设备管理工具/);
   assert.match(await staticPage.locator('h1').innerText(), /网页 ADB/);

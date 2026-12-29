@@ -7,7 +7,7 @@ export const en: TranslationSchema = {
     keyNotice: 'By default your key stays in this tab’s memory. Opting in saves the unencrypted private key in IndexedDB for this site. Clearing it does not revoke phone authorizations or end an active connection.',
     notices: 'Licenses and acknowledgments',
     tagline: 'Local browser-based USB Android device manager',
-    privacyBadge: 'Local WebUSB only · No backend · No telemetry',
+    privacyBadge: 'Local WebUSB only · No telemetry',
   },
   nav: {
     terminal: 'Terminal',

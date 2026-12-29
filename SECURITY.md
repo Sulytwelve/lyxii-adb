@@ -4,6 +4,8 @@ ADB is a privileged Android management interface. Lyxii ADB treats security and 
 
 ## Device access and privacy
 
+The homepage Pages Function selects HTML or a public Markdown guide on GET and HEAD. It has no device bindings or storage. Its internal Markdown request uses a fixed asset path, drops the query string and forwards only an optional cache validator. The public guides contain catalog data only. Keep the Function response policy in sync with `public/_headers`.
+
 - Check the origin and device before approving USB debugging. WebUSB requires a user gesture. Connecting performs read-only inspection. File changes, package operations and service startup are user initiated. The browser chooser and Android debugging trust are separate grants.
 - Device traffic travels over USB. The app has no server API, analytics, external fonts or third-party runtime scripts. A static host still sees ordinary resource requests. External references open other sites. A malicious browser extension, compromised host or same-origin script can access sensitive data. Use a dedicated HTTPS origin, keep browser security updates current and disable automatic script injection.
 - By default a 2048-bit ADB RSA key lives in the tab's memory. Local preferences use `localStorage`. Opting into persistence stores the unencrypted PKCS#8 key in `LyxiiADB_Credentials` in the origin's IndexedDB, shared by that browser profile. The displayed ID is a prefix of SHA-256 over the ADB public key. Do not use it to compare Android authorization prompts.
